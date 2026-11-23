@@ -12,30 +12,30 @@ import disabledClientTest from '../../../examples/testing-disabled-client.ts?raw
 import oneShotQueryTest from '../../../examples/testing-one-shot-query.ts?raw';
 import staleEmissionsTest from '../../../examples/testing-stale-emissions.ts?raw';
 
-`MockConvexClient` captures everything the helpers ask of it and gives the test the controls. This
-page is the matrix of what you can drive and the call that drives it.
+`MockConvexClient` captures every request the helpers make and gives the test the controls. This
+page lists what you can drive and the call that drives it.
 
-| What you want to drive                     | How                                                                        |
-| ------------------------------------------ | -------------------------------------------------------------------------- |
-| A query result                             | `convex.lastQuerySubscription()!.emit(value)`                              |
-| A query error                              | `convex.lastQuerySubscription()!.emitError(err)`                           |
-| A specific query, not the last             | `convex.querySubscriptions[i].emit(value)`                                 |
-| A defensive staleness guard (nothing else) | `subscription.emitAfterUnsubscribe(value)` — see the caveat below          |
-| A paginated page                           | `convex.lastPaginatedSubscription()!.emit({ results, status, loadMore })`  |
-| A mutation result                          | `convex.mutationCalls[i].resolve(value)`                                   |
-| A mutation failure                         | `convex.mutationCalls[i].reject(err)`                                      |
-| An action result or failure                | `convex.actionCalls[i].resolve(value)` / `.reject(err)`                    |
-| Convex confirming or rejecting a token     | `convex.requireLastAuthRegistration().setAuthenticated(bool)`              |
-| Convex asking for a token                  | `convex.requireLastAuthRegistration().fetchToken({ forceRefreshToken })`   |
-| A token refresh in progress                | `convex.requireLastAuthRegistration().setRefreshing(bool)`                 |
-| The token the client holds                 | `convex.seedAuth({ token, decoded })`                                      |
-| Warm-cache data before the first emission  | `convex.seedQueryResult(queryName, args, result)` before `createComponent` |
-| A warm-cache entry that already failed     | `convex.seedQueryError(queryName, args, err)` before `createComponent`     |
-| A one-shot `convex.query()`                | `seedQueryResult` for a hit; on a miss, `emit()` the subscription it opens |
-| Connection state                           | `convex.setConnectionState(partial)`                                       |
-| Server-side rendering                      | `new MockConvexClient({ disabled: true })`                                 |
+| What you want to drive                     | How                                                                         |
+| ------------------------------------------ | --------------------------------------------------------------------------- |
+| A query result                             | `convex.lastQuerySubscription()!.emit(value)`                               |
+| A query error                              | `convex.lastQuerySubscription()!.emitError(err)`                            |
+| A specific query, not the last             | `convex.querySubscriptions[i].emit(value)`                                  |
+| A defensive staleness guard (nothing else) | `subscription.emitAfterUnsubscribe(value)`. See the caveat below.           |
+| A paginated page                           | `convex.lastPaginatedSubscription()!.emit({ results, status, loadMore })`   |
+| A mutation result                          | `convex.mutationCalls[i].resolve(value)`                                    |
+| A mutation failure                         | `convex.mutationCalls[i].reject(err)`                                       |
+| An action result or failure                | `convex.actionCalls[i].resolve(value)` / `.reject(err)`                     |
+| Convex confirming or rejecting a token     | `convex.requireLastAuthRegistration().setAuthenticated(bool)`               |
+| Convex asking for a token                  | `convex.requireLastAuthRegistration().fetchToken({ forceRefreshToken })`    |
+| A token refresh in progress                | `convex.requireLastAuthRegistration().setRefreshing(bool)`                  |
+| The token the client holds                 | `convex.seedAuth({ token, decoded })`                                       |
+| Warm-cache data before the first emission  | `convex.seedQueryResult(queryName, args, result)` before `createComponent`  |
+| A warm-cache entry that already failed     | `convex.seedQueryError(queryName, args, err)` before `createComponent`      |
+| A one-shot `convex.query()`                | `seedQueryResult` for a hit. On a miss, `emit()` the subscription it opens. |
+| Connection state                           | `convex.setConnectionState(partial)`                                        |
+| Server-side rendering                      | `new MockConvexClient({ disabled: true })`                                  |
 
-And what you can assert about, without driving anything:
+You can also assert these facts without driving anything:
 
 | What you want to prove                        | Where to look                                                  |
 | --------------------------------------------- | -------------------------------------------------------------- |
@@ -46,13 +46,13 @@ And what you can assert about, without driving anything:
 | Auth was cleared, or looked at and left alone | `convex.clearAuthCount` / `convex.hasAuthCount`                |
 | The options a mutation was invoked with       | `convex.mutationCalls[i].options`                              |
 
-Every capture array is ordered oldest first, and `lastQuerySubscription()` /
+Every capture array is ordered oldest first. `lastQuerySubscription()` and
 `lastPaginatedSubscription()` return the newest entry or `undefined`.
 
 ## Query results
 
-`emit()` delivers a value exactly as the live WebSocket would: it calls the helper's update callback
-synchronously, so `data()` and `status()` are current the moment it returns.
+`emit()` delivers a value exactly as the live WebSocket would. It calls the helper's update callback
+synchronously, so `data()` and `status()` are current as soon as it returns.
 
 ```typescript
 const fixture = TestBed.createComponent(TodoList);
@@ -67,11 +67,11 @@ expect(fixture.componentInstance.todos.status()).toBe('success');
 expect(fixture.componentInstance.todos.data()).toEqual([{ _id: '1', title: 'Write docs' }]);
 ```
 
-Emit again on the same subscription to model a live update pushed by someone else's mutation — the
-subscription stays open, so a second `emit()` simply replaces the value.
+Emit again on the same subscription to model a live update pushed by someone else's mutation. The
+subscription stays open, so a second `emit()` replaces the value.
 
-Assert on the captured `args` before emitting. It is the only place a wrong argument function shows
-up; a query with wrong args otherwise just sits pending forever.
+Assert on the captured `args` before emitting. The captured `args` are the only place a wrong
+argument function shows up. Otherwise, a query with wrong args stays pending forever.
 
 ```typescript
 expect(convex.lastQuerySubscription()!.args).toEqual({ category: 'work' });
@@ -83,8 +83,8 @@ With `injectQueries()`, or with several query helpers in one component, index in
 
 ## Query errors
 
-`emitError()` routes to the helper's error callback. The helper's `error()` signal exposes the very
-same object you passed, so identity assertions work and typed `ConvexError` payloads survive intact.
+`emitError()` calls the helper's error callback. The helper's `error()` signal exposes the same
+object you passed, so identity assertions work and typed `ConvexError` payloads stay intact.
 
 ```typescript
 const failure = new Error('boom');
@@ -96,34 +96,33 @@ expect(fixture.componentInstance.todos.error()).toBe(failure);
 
 ## Emitting after unsubscribe
 
-`emit()` and `emitError()` are gated on unsubscribe: once the helper has torn down, they do nothing.
-That mirrors the real client exactly, and it is what you want in every ordinary test.
+`emit()` and `emitError()` do nothing once the helper has unsubscribed. The real client behaves
+exactly the same way, and every ordinary test needs that behavior.
 
 `emitAfterUnsubscribe()` and `emitErrorAfterUnsubscribe()` invoke the retired callback anyway,
-straight past that gate. Be clear about what this is: **the real client cannot do it.**
-`unsubscribe()` synchronously removes the listener before it returns, so no later dispatch can ever
-reach a retired callback — there is no race to lose.
+past that check. **The real client cannot do this.** `unsubscribe()` synchronously removes the
+listener before it returns, so no later dispatch can ever reach a retired callback. No race exists.
 
-They exist for one narrow purpose. The query helpers carry a defensive generation guard that drops
-results belonging to a superseded subscription. Against a faithful client that guard is unreachable,
-and unreachable code is untested code. These two methods are the only way to fire it.
+These two methods have one narrow purpose. The query helpers carry a defensive generation guard that
+drops results from a superseded subscription. Against a faithful client that guard is unreachable,
+so ordinary tests never cover it. These two methods are the only way to trigger the guard.
 
-`unsubscribeCount` is the companion assertion — it proves the helper released the subscription once
-and only once, which a boolean `unsubscribed` cannot.
+Pair them with an `unsubscribeCount` assertion. It proves the helper released the subscription
+exactly once, which a boolean `unsubscribed` cannot prove.
 
 <Code code={staleEmissionsTest} lang="ts" title="category-todos.spec.ts" />
 
 <Aside type="caution">
-  **Do not reach for these in ordinary tests.** A test using `emitAfterUnsubscribe()` is asserting against a client that
-  does not exist, so a passing assertion tells you nothing about production and a failing one may be flagging behaviour
-  no deployment can trigger. They belong only in a test whose stated subject is the staleness guard itself. Everywhere
-  else — including anything you would describe as "a late result" — use `emit()`.
+  **Do not use these in ordinary tests.** A test that uses `emitAfterUnsubscribe()` asserts against a client that does
+  not exist. A passing assertion tells you nothing about production, and a failing one may flag behaviour that no
+  deployment can trigger. Use them only in a test whose stated subject is the staleness guard itself. Everywhere else,
+  including anything you would describe as "a late result", use `emit()`.
 </Aside>
 
 ## Paginated pages
 
-`injectPaginatedQuery()` subscribes through `onPaginatedUpdate_experimental`, so its captures land in
-`paginatedSubscriptions`. Each capture also records the `initialNumItems` the helper resolved.
+`injectPaginatedQuery()` subscribes through `onPaginatedUpdate_experimental`, so the mock records its
+captures in `paginatedSubscriptions`. Each capture also records the `initialNumItems` the helper resolved.
 
 ```typescript
 const fixture = TestBed.createComponent(PaginatedTodos);
@@ -145,16 +144,15 @@ expect(fixture.componentInstance.todos.canLoadMore()).toBe(true);
 ```
 
 <Aside type="caution">
-  `emit()` takes the **client** paginated shape — `{ results, status, loadMore }` — not the server
-  `PaginationResult` shape (`{ page, isDone, continueCursor }`) that your Convex query function
-  returns. This trips people up: a paginated Convex query returns `page`/`isDone`/`continueCursor`,
-  but the client assembles the accumulated `results` array, the pagination `status`, and a
-  `loadMore` function before handing anything to a subscriber, and the mock sits at that boundary.
-  Emitting the server shape leaves `results()` empty.
+  `emit()` takes the **client** paginated shape, `{ results, status, loadMore }`. It does not take the server
+  `PaginationResult` shape, `{ page, isDone, continueCursor }`, that your Convex query function returns. This
+  difference is a common mistake. A paginated Convex query returns `page`, `isDone`, and `continueCursor`. The client
+  then assembles the accumulated `results` array, the pagination `status`, and a `loadMore` function before it hands
+  anything to a subscriber. The mock works at that boundary. Emitting the server shape leaves `results()` empty.
 </Aside>
 
-`status` is the client's pagination status — `'LoadingFirstPage'`, `'CanLoadMore'`, `'LoadingMore'`,
-or `'Exhausted'` — and maps onto the helper's signals:
+`status` is the client's pagination status: `'LoadingFirstPage'`, `'CanLoadMore'`, `'LoadingMore'`,
+or `'Exhausted'`. Each value maps onto the helper's signals:
 
 | Emitted `status`     | Helper state                                              |
 | -------------------- | --------------------------------------------------------- |
@@ -163,8 +161,8 @@ or `'Exhausted'` — and maps onto the helper's signals:
 | `'CanLoadMore'`      | `canLoadMore()` true                                      |
 | `'Exhausted'`        | `isExhausted()` true                                      |
 
-The `loadMore` function you emit is the one the helper calls when the component calls `loadMore(n)`,
-so a Jest mock there lets you assert the page size requested:
+The helper calls the `loadMore` function you emit when the component calls `loadMore(n)`. A Jest
+mock there lets you assert the requested page size:
 
 ```typescript
 const loadMore = jest.fn().mockReturnValue(true);
@@ -180,8 +178,8 @@ Details of the helper itself are in [Pagination](/queries/pagination/).
 ## Mutations and actions
 
 A captured mutation's promise **never settles on its own**. `mutation()` and `action()` push a
-`{ fn, args, options, resolve, reject }` record onto `mutationCalls` / `actionCalls` and return a
-promise held open until the test settles it. That is what makes the in-flight state assertable.
+`{ fn, args, options, resolve, reject }` record onto `mutationCalls` or `actionCalls`. They return a
+promise that stays open until the test settles it, so the test can assert the in-flight state.
 
 ```typescript
 fixture.componentInstance.add();
@@ -199,8 +197,8 @@ expect(fixture.componentInstance.addTodo.status()).toBe('success');
 expect(fixture.componentInstance.addTodo.data()).toBe('todo-id');
 ```
 
-Settlement is asynchronous — it goes through the promise — so `tick()` (or an `await`) is required
-between `resolve()` and the assertion, unlike `emit()`. Failures work the same way:
+Settlement goes through the promise, so it is asynchronous. Unlike with `emit()`, you need a `tick()`
+or an `await` between `resolve()` and the assertion. Failures work the same way:
 
 ```typescript
 const failure = new Error('rejected by the server');
@@ -211,8 +209,8 @@ expect(fixture.componentInstance.addTodo.status()).toBe('error');
 expect(fixture.componentInstance.addTodo.error()).toBe(failure);
 ```
 
-`reject()` accepts any value, not just an `Error`, so a helper's normalization of whatever the wire
-threw is testable:
+`reject()` accepts any value, not only an `Error`. You can therefore test how a helper normalizes
+whatever the network call threw:
 
 ```typescript
 convex.mutationCalls[0].reject('a bare string');
@@ -224,7 +222,7 @@ expect(fixture.componentInstance.addTodo.status()).toBe('error');
 Actions are identical with `convex.actionCalls`.
 
 Mutations carry a third argument, recorded on `options`. `injectMutation()` always forwards
-`{ optimisticUpdate }` there — the property is `undefined` when no optimistic update was configured.
+`{ optimisticUpdate }` there. The property is `undefined` when no optimistic update was configured.
 Actions have no options parameter at all, matching the real client, so an action's `options` is
 always `undefined`:
 
@@ -233,92 +231,96 @@ expect(convex.mutationCalls[0].options).toEqual({ optimisticUpdate: expect.any(F
 expect(convex.actionCalls[0].options).toBeUndefined();
 ```
 
-That proves the optimistic update reached the client. It does **not** run it: the mock has no local
-store for an optimistic update to write into, so the function is recorded and never called. See
+That assertion proves the optimistic update reached the client. It does **not** run the update. The
+mock has no local store for an optimistic update to write into, so it records the function and never
+calls it. See
 [Optimistic updates](/mutations/optimistic-updates/) for what it does against a real deployment.
 
 <Aside type="tip">
-  A forgotten `resolve()`/`reject()` is the usual cause of a test that hangs on a pending status. If a mutation-driven
-  assertion fails with `status()` still `'pending'`, check that the call was settled and that a `tick()` followed it.
+  A forgotten `resolve()` or `reject()` is the usual cause of a test that hangs on a pending status. If a
+  mutation-driven assertion fails with `status()` still `'pending'`, check that the call was settled and that a `tick()`
+  followed it.
 </Aside>
 
 ## Authentication
 
-Auth is the one area where the mock is not the whole story. `provideConvexTesting()` registers the
-`CONVEX` token and nothing else, so the identity side is yours: `MockConvexAuthProvider` plus
-`provideConvexAuthTesting()` cover it in one call — see [Components that use
-auth](/testing/overview/#components-that-use-auth). That is what makes `injectAuth()` resolvable and
-what calls `client.setAuth` in the first place — without it the mock captures nothing.
+Auth is the one area where the mock alone is not enough. `provideConvexTesting()` registers the
+`CONVEX` token and nothing else, so you supply the identity side. `MockConvexAuthProvider` and
+`provideConvexAuthTesting()` cover it in one call. See [Components that use
+auth](/testing/overview/#components-that-use-auth). That registration makes `injectAuth()`
+resolvable and is what calls `client.setAuth` in the first place. Without it, the mock captures
+nothing.
 
-With those registered, the two halves split cleanly:
+With those registered, each half has its own handle:
 
-- **`MockConvexAuthProvider`** models the identity system — Clerk, Auth0, Better Auth, your own
-  session service. It is deliberately inert: nothing flips its own state, so drive it with
-  `setLoading()`, `signIn()` / `signOut()`, `setError()`, `bumpReauth()`, and `failNextFetch()`.
-- **`convex.lastAuthRegistration()`** models Convex answering back. Every `client.setAuth` call lands
-  on `convex.authRegistrations` as a `MockAuthRegistration`.
+- **`MockConvexAuthProvider`** models the identity system, such as Clerk, Auth0, Better Auth, or your
+  own session service. By design, it never changes its own state, so drive it with `setLoading()`, `signIn()`,
+  `signOut()`, `setError()`, `bumpReauth()`, and `failNextFetch()`.
+- **`convex.lastAuthRegistration()`** models Convex answering back. The mock records every
+  `client.setAuth` call on `convex.authRegistrations` as a `MockAuthRegistration`.
 
-A registration is inert until the test drives it. The mock never calls `fetchToken` itself, never
+A registration does nothing until the test drives it. The mock never calls `fetchToken` itself, never
 validates a token, and never decides the outcome:
 
-| Call                                             | What it simulates                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `registration.setAuthenticated(true)`            | Convex accepted the token. `injectAuth().status()` becomes `'authenticated'`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `registration.setAuthenticated(false)`           | Convex rejected it. The status settles on `'unauthenticated'`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `registration.setRefreshing(true)`               | A token renewal started; the status becomes `'refreshing'`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `registration.fetchToken({ forceRefreshToken })` | Convex asking your provider for a token — the real client asks on `setAuth` with `forceRefreshToken: false`, at once again with `true` when that answer is empty, then on expiry or rejection. Only an empty answer to a forced call settles `'unauthenticated'`; after an empty non-forced answer the status stays `'loading'` — unless the client already held a token when auth setup ran, in which case any empty answer settles `'unauthenticated'` at once. With the mock, `convex.seedAuth(...)` before that setup is what decides. The real client still holds a token it obtained earlier on a `reauthVersion` re-run, but the mock holds one only if you seeded it, so seed one before `bumpReauth()` to mirror the real client. |
+| Call                                             | What it simulates                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registration.setAuthenticated(true)`            | Convex accepted the token. `injectAuth().status()` becomes `'authenticated'`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `registration.setAuthenticated(false)`           | Convex rejected it. The status settles on `'unauthenticated'`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `registration.setRefreshing(true)`               | A token renewal started. The status becomes `'refreshing'`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `registration.fetchToken({ forceRefreshToken })` | Convex asking your provider for a token. The real client asks on `setAuth` with `forceRefreshToken: false`, at once again with `true` when that answer is empty, then on expiry or rejection. Only an empty answer to a forced call settles `'unauthenticated'`. After an empty non-forced answer the status stays `'loading'`, unless the client already held a token when auth setup ran. In that case any empty answer settles `'unauthenticated'` at once. With the mock, `convex.seedAuth(...)` before that setup is what decides. The real client still holds a token it obtained earlier on a `reauthVersion` re-run, but the mock holds one only if you seeded it, so seed one before `bumpReauth()` to mirror the real client. |
 
-Until `setAuthenticated` is called, `injectAuth()` stays `'loading'` — a signed-in provider is not
-enough on its own, which is exactly the state most auth bugs live in.
+Until the test calls `setAuthenticated`, `injectAuth()` stays `'loading'`. A signed-in provider is
+not enough on its own. Most auth bugs occur in this state.
 
 ### Registration is not authentication
 
-Registering a token fetcher is configuration. It does not make the client authenticated, and this is
-where an intuitive mental model goes wrong. The real `hasAuth()` reports whether the client is
-**holding a token**, not whether a fetcher was installed, and `setAuthenticated(true)` is only a
-notification — it hands the client no token.
+Registering a token fetcher is configuration. It does not make the client authenticated, even though
+that is the intuitive assumption. The real `hasAuth()` reports whether the client is **holding a
+token**, not whether a fetcher was installed. `setAuthenticated(true)` is only a notification. It
+hands the client no token.
 
-`convex.seedAuth({ token, decoded })` is the single source of current auth. It is what `getAuth()`
-reports, what makes `client.hasAuth()` true, and what `client.clearAuth()` drops. Seed it before the
-fixture exists to stand in for a client that was already authenticated when the code under test ran:
+`convex.seedAuth({ token, decoded })` is the single source of current auth. `getAuth()` reports the
+seeded value, `client.hasAuth()` is true because of it, and `client.clearAuth()` drops it. To stand in
+for a client that was already authenticated when the code under test ran, seed it before the fixture
+exists:
 
 ```typescript
 convex.seedAuth({ token: 'jwt-token', decoded: { sub: 'user-1' } });
 ```
 
-Without a seeded token, `hasAuth()` is `false` no matter how many registrations exist — so a test
-asserting that sign-out clears auth must seed one first, or `clearAuth()` is never reached and
-`clearAuthCount` stays `0`.
+Without a seeded token, `hasAuth()` is `false` no matter how many registrations exist. A test that
+asserts sign-out clears auth must therefore seed a token first. Otherwise the code never reaches
+`clearAuth()`, and `clearAuthCount` stays `0`.
 
 `convex.clearAuthCount` and `convex.hasAuthCount` count those calls. Every signed-in auth setup also
-reads `hasAuth()` once, so `hasAuthCount` is already above `0` before sign-out: to prove sign-out
-looked and correctly decided not to clear, record `hasAuthCount` just before `signOut()` and assert
-it grew.
+reads `hasAuth()` once, so `hasAuthCount` is already above `0` before sign-out. To prove that sign-out
+checked and correctly decided not to clear, record `hasAuthCount` right before `signOut()` and assert
+that it grew.
 
 <Aside type="caution">
   `registration.cleared` is a **recorded fact, not a gate**. The real `clearAuth()` drops the token without tearing down
-  the authentication manager's configuration, so a cleared registration can still call back — and this mock lets it.
-  Driving `setAuthenticated()` on a cleared registration therefore still reaches the code under test. What ignores it is
-  the helper's own generation guard, which is precisely the behaviour worth asserting.
+  the authentication manager's configuration, so a cleared registration can still call back, and this mock allows it.
+  Driving `setAuthenticated()` on a cleared registration therefore still reaches the code under test. The helper's own
+  generation guard ignores that call, and that guard is the behaviour worth asserting.
 </Aside>
 
 <Code code={authTest} lang="ts" title="account-badge.spec.ts" />
 
 <Aside type="tip">
-  For failures the mock has no knob for — `client.setAuth` itself throwing, say — spy on the mock's own client object
+  For failures the mock has no option for, such as `client.setAuth` itself throwing, spy on the mock's own client object
   with `jest.spyOn(convex.client, 'setAuth')`, as the last test above does. `convex.client` is a stable object, so the
-  spy sticks. Do not hand-roll a replacement `ConvexClient` fake to reach one error path; see [fault
+  spy stays in place. Do not hand-roll a replacement `ConvexClient` fake to reach one error path. See [fault
   injection](/testing/mock-convex-client/#fault-injection).
 </Aside>
 
-The helper's own contract — the statuses, the loading rules, the error prefixes — is documented in
-[the auth overview](/auth/overview/).
+[The auth overview](/auth/overview/) documents the helper's own contract: the statuses, the loading
+rules, and the error prefixes.
 
 ## Warm-cache prefill
 
 `seedQueryResult()` populates the local cache that `injectQuery()` and `injectQueries()` consult
-before their subscription delivers, which is how you model a query whose data is already warm — for
-example after `injectPrewarmQuery()` ran on a previous screen.
+before their subscription delivers. Use it to model a query whose data is already warm, for example
+after `injectPrewarmQuery()` ran on a previous screen.
 
 ```typescript
 // Before the fixture is created.
@@ -331,19 +333,20 @@ tick();
 expect(fixture.componentInstance.todos.data()).toEqual([{ _id: 'warm', title: 'Warm' }]);
 ```
 
-Two things to get right.
+Two details must be right.
 
 **The name must be the resolved function name**, the `"module:export"` string that
-`getFunctionName(query)` returns for the function reference the component passes — `'todos:list'`
-for `api.todos.list`, not the object itself. The args must match what the component's argument
-function produces, compared the way the real client compares them: property order and fields set to `undefined`
-do not matter, so `{ a: 1, b: 2 }` and `{ b: 2, a: 1, c: undefined }` find the same entry.
+`getFunctionName(query)` returns for the function reference the component passes. For
+`api.todos.list` that is `'todos:list'`, not the object itself. The args must match what the
+component's argument function produces. The mock compares them the way the real client does.
+Property order and fields set to `undefined` do not matter, so `{ a: 1, b: 2 }` and
+`{ b: 2, a: 1, c: undefined }` find the same entry.
 
 **A cache hit is a prefill, not a settlement.** The helper shows the seeded data immediately and
-stays `'pending'`. In production the real client replays a cached value to a new listener one
+stays `'pending'`. In production, the real client replays a cached value to a new listener one
 macrotask after subscribe, so the query reaches `'success'` and fires `onSuccess` on its own. The
-mock does not auto-replay seeded results, so drive that delivery yourself with `emit()`, as the
-sample below does.
+mock does not auto-replay seeded results. Drive that delivery yourself with `emit()`, as the sample
+below does.
 
 ```typescript
 expect(fixture.componentInstance.todos.data()).toEqual([{ _id: 'warm', title: 'Warm' }]);
@@ -354,26 +357,26 @@ convex.lastQuerySubscription()!.emit([{ _id: 'warm', title: 'Warm' }]);
 expect(fixture.componentInstance.todos.status()).toBe('success');
 ```
 
-Seeding never affects the subscription itself — the subscription is still captured, and still needs
-an `emit()`.
+Seeding never affects the subscription itself. The mock still captures the subscription, and it
+still needs an `emit()`.
 
-Every lookup is recorded on `convex.localQueryResultCalls`, hit or miss, which is how a missed seed
-stops being a silent mystery: the recorded name and args are exactly what the helper asked for, so a
-mismatch is visible instead of merely absent.
+The mock records every lookup on `convex.localQueryResultCalls`, hit or miss. The recorded name and
+args are exactly what the helper asked for. When a seed does not match, you can compare it against
+the recorded lookup instead of guessing why the cache missed.
 
 ```typescript
 expect(convex.localQueryResultCalls).toEqual([{ queryName: 'todos:list', args: { count: 20 } }]);
 ```
 
-The array also grows on every re-subscribe, so it doubles as a record of which argument combinations
-a component walked through.
+The array also grows on every re-subscribe, so it also records which argument combinations a
+component went through.
 
-**A warm cache entry can also be an error**, when the deployment already rejected this exact query +
-args before the component subscribed. `seedQueryError()` models that. `injectQuery()`/`injectQueries()`
-treat it exactly like a cache miss: they open a live subscription and stay `'pending'`, because in
-production the real client replays the cached error to a fresh listener within a tick (its `onUpdate`
-never throws synchronously here). The mock does not auto-replay, so drive that delivery yourself with
-`emitError()`, the same way you drive any other subscription result.
+**A warm cache entry can also be an error**, when the deployment already rejected this exact query
+and args before the component subscribed. `seedQueryError()` models that case. `injectQuery()` and
+`injectQueries()` treat it exactly like a cache miss. They open a live subscription and stay
+`'pending'`. In production, the real client replays the cached error to a new listener within a
+tick, and its `onUpdate` never throws synchronously here. The mock does not auto-replay, so drive
+that delivery yourself with `emitError()`, the same way you drive any other subscription result.
 
 ```typescript
 convex.seedQueryError('todos:list', {}, new Error('Query failed on the server'));
@@ -399,19 +402,20 @@ expect(fixture.componentInstance.todos.status()).toBe('success');
 
 ### One-shot queries
 
-The same seeded cache backs `convex.query(fn, args)`, the one-shot read used by code that injects the
-client directly rather than through a query helper — a service method, a route resolver. It follows
-the real client down both paths, and which one you land on decides how the test drives it:
+The same seeded cache backs `convex.query(fn, args)`. Code that injects the client directly rather
+than through a query helper uses this one-shot read, such as a service method or a route resolver.
+`convex.query()` follows the real client down both paths. The path a call takes decides how the test
+drives it:
 
-| Cache        | What happens                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| **Hit**      | Resolves straight from the cache. No subscription is opened.                              |
-| **Error**    | Seeded error (`seedQueryError`) — rejects immediately with it; no subscription is opened. |
-| **Miss**     | Opens a subscription and stays **pending** until it delivers, then unsubscribes.          |
-| **Disabled** | Rejects with `'ConvexClient is disabled'`.                                                |
+| Cache        | What happens                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| **Hit**      | Resolves straight from the cache. No subscription is opened.                             |
+| **Error**    | Seeded error (`seedQueryError`). Rejects immediately with it. No subscription is opened. |
+| **Miss**     | Opens a subscription and stays **pending** until it delivers, then unsubscribes.         |
+| **Disabled** | Rejects with `'ConvexClient is disabled'`.                                               |
 
-The miss is the case you will actually hit, because it is what happens whenever you have not seeded
-anything. The promise does not resolve to `undefined` — it does not resolve at all until you settle
+The miss is the case you will usually hit, because it happens whenever you have not seeded
+anything. The promise does not resolve to `undefined`. It does not resolve at all until you settle
 the subscription that `querySubscriptions` now holds:
 
 ```typescript
@@ -426,15 +430,15 @@ await expect(pending).resolves.toBe(1);
 <Code code={oneShotQueryTest} lang="ts" title="todo-counter.spec.ts" />
 
 <Aside type="tip">
-  A one-shot `query()` that never settles is almost always an unseeded cache miss. Check `convex.querySubscriptions` —
-  if there is an entry there, the read is waiting on an `emit()` you have not made yet. Seed the result instead if the
-  point of the test is not the fetch itself.
+  A one-shot `query()` that never settles is almost always an unseeded cache miss. Check `convex.querySubscriptions`. If
+  it has an entry, the read is waiting on an `emit()` you have not made yet. If the test is not about the fetch itself,
+  seed the result instead.
 </Aside>
 
 ## Connection state
 
-`setConnectionState()` shallow-merges the partial into the current state and pushes the result
-synchronously to every listener registered through `subscribeToConnectionState`, which is what
+`setConnectionState()` shallow-merges the partial into the current state. It then pushes the result
+synchronously to every listener registered through `subscribeToConnectionState`, which
 `injectConvexConnectionState()` uses. Fields absent from the partial keep their previous value.
 
 ```typescript
@@ -452,34 +456,34 @@ expect(fixture.componentInstance.connection().connectionRetries).toBe(3);
 expect(fixture.componentInstance.connection().hasEverConnected).toBe(true);
 ```
 
-A fresh mock starts connected and idle; the exact defaults are listed in the
-[mock reference](/testing/mock-convex-client/#default-connection-state).
+A new mock starts connected and idle. The
+[mock reference](/testing/mock-convex-client/#default-connection-state) lists the exact defaults.
 
 ## Simulating server-side rendering
 
-`new MockConvexClient({ disabled: true })` mirrors a disabled `ConvexClient`, which is the state the
-client is in during a server render: subscribing becomes a no-op, the `client` getter throws
-`'ConvexClient is disabled'`, `connectionState()` throws, `getAuth()` reports `undefined`, and
+`new MockConvexClient({ disabled: true })` mirrors a disabled `ConvexClient`. The client is in that
+state during a server render. Subscribing becomes a no-op, and the `client` getter throws
+`'ConvexClient is disabled'`. `connectionState()` throws, and `getAuth()` reports `undefined`.
 `mutation()`, `action()`, and a one-shot `query()` all reject with `'ConvexClient is disabled'`.
 
-Nothing about a skipped subscription is an error, though. The subscribe call succeeds and hands back
-a callable no-op unsubscribe, exactly as the real disabled client does; the subscription is simply
-never established. That leaves an empty `querySubscriptions`, which is weak evidence — it looks
-identical whether the code under test asked and was skipped or never asked at all. So the disabled
-mock records what it passed over:
+A skipped subscription is not an error, though. The subscribe call succeeds and returns a callable
+no-op unsubscribe, exactly as the real disabled client does. The mock never establishes the
+subscription. An empty `querySubscriptions` is weak evidence on its own. It looks identical whether
+the code under test asked and was skipped or never asked at all. The disabled mock therefore records
+what it skipped:
 
 - `convex.refusedSubscriptions` gets a `{ kind, query, args }` entry for every subscription that was
   asked for and skipped, so a test can name it.
 - `convex.connectionStateReads` and `convex.connectionStateSubscriptions` count the attempt **before**
-  the disabled branch, so a zero there is a positive claim: the code never even reached for the
-  connection state.
-- `convex.localQueryResultCalls` stays empty, because a disabled client's warm cache is never
-  consulted.
+  the disabled branch. A zero there is therefore a positive claim that the code never tried to read
+  the connection state.
+- `convex.localQueryResultCalls` stays empty, because a disabled client never consults its warm
+  cache.
 
 <Code code={disabledClientTest} lang="ts" title="todo-shell.spec.ts" />
 
-This is the right tool for asserting that a component renders a sane skeleton with no client, and for
-covering the `convex.disabled` branches of your own code. It is not a full SSR harness — the mock
+Use the disabled mock to assert that a component renders a sane skeleton with no client, and to
+cover the `convex.disabled` branches of your own code. It does not fully emulate SSR. The mock
 provides no `TransferState` or hydration emulation, so it cannot exercise the transfer-and-hydrate
 path. See the [limitations](/testing/mock-convex-client/#limitations).
 
@@ -487,9 +491,9 @@ path. See the [limitations](/testing/mock-convex-client/#limitations).
 
 <Aside type="caution">
   **A destroyed fixture cannot be driven.** `emit()` and `emitError()` become silent no-ops once the
-  helper has unsubscribed — matching the real client, which delivers nothing after unsubscribe. The
-  call does not throw and nothing warns; the assertion simply sees stale data. Check
-  `subscription.unsubscribed` when an emission appears to do nothing:
+  helper has unsubscribed. The real client also delivers nothing after unsubscribe. The call does not
+  throw and nothing warns. The assertion sees stale data. Check `subscription.unsubscribed` when an
+  emission appears to do nothing:
 
 ```typescript
 fixture.destroy();
@@ -498,10 +502,10 @@ expect(convex.lastQuerySubscription()!.unsubscribed).toBe(true);
 convex.lastQuerySubscription()!.emit(['ignored']); // no-op
 ```
 
-The same applies after a reactive-argument change: the old subscription is unsubscribed and only
-the new one (`lastQuerySubscription()`) is live, so a handle captured earlier in the test is dead.
-`emitAfterUnsubscribe()` is the only way past this, and it belongs solely in a test of the staleness
-guard itself.
+The same applies after a reactive-argument change. The helper unsubscribes the old subscription,
+and only the new one, `lastQuerySubscription()`, is live. A handle captured earlier in the test then
+points at a closed subscription. `emitAfterUnsubscribe()` is the only way past the closed
+subscription. Use it only in a test of the staleness guard itself.
 
 </Aside>
 
@@ -510,12 +514,12 @@ guard itself.
   `onPaginatedUpdate_experimental` record a `MockRefusedSubscription` and return a no-op unsubscribe,
   so `convex.querySubscriptions.length === 0` and `lastQuerySubscription()` is `undefined` even
   though `convex.refusedSubscriptions` is populated. There is no handle to emit through, and the
-  helper stays `'pending'` forever. If a test using `{ disabled: true }` fails on a missing
-  subscription, that is the contract, not a bug — use an enabled mock when the test needs to drive
+  helper stays `'pending'` forever. A test that uses `{ disabled: true }` and fails on a missing
+  subscription shows the contract, not a bug. Use an enabled mock when the test needs to drive
   data.
 </Aside>
 
 <Aside type="tip">
-  Prefer `convex.lastQuerySubscription()!` in tests over storing a handle: it always names the live subscription, so a
-  re-subscribing argument change cannot leave the test pointing at a dead one.
+  Prefer `convex.lastQuerySubscription()!` in tests over storing a handle. It always names the live subscription, so a
+  re-subscribing argument change cannot leave the test pointing at a closed one.
 </Aside>

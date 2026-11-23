@@ -16,24 +16,25 @@ readonly addTodo = injectMutation(api.todos.create);
 
 ## What Convex is
 
-Convex is a reactive backend platform: you write your database schema and your server functions
-(queries, mutations, and actions) in TypeScript, deploy them, and Convex generates fully typed
-function references for the client. Queries are not one-shot fetches — the client holds a live
+Convex is a reactive backend platform. You write your database schema and your server functions
+(queries, mutations, and actions) in TypeScript and deploy them. Convex then generates fully typed
+function references for the client. Queries are not one-shot fetches. The client holds a live
 subscription over a WebSocket, and any mutation that changes the underlying data pushes a new result
-to every subscriber. `convex-angular` is the layer that turns those pushes into Signal updates and
-ties the subscriptions to Angular's injector lifecycle.
+to every subscriber. `convex-angular` turns those pushes into Signal updates and ties the
+subscriptions to Angular's injector lifecycle.
 
 ## What you get
 
 - Signal-first query, mutation, action, pagination, auth, and connection state.
 - Argument and return types fully inferred from your generated Convex function references.
-- Reactive arguments: a query's argument function re-runs whenever a Signal it reads changes, and the
+- Reactive arguments. A query's argument function re-runs whenever a Signal it reads changes. The
   query resubscribes only when the resulting arguments differ. `skipToken` skips the subscription
   entirely without losing type safety.
-- Automatic cleanup — every helper registers its teardown on the owning scope's `DestroyRef`, and
-  guards stale asynchronous work so a slow response can never overwrite a newer one.
-- Angular SSR and hydration through `TransferState`: queries fetch over HTTP during the server render
-  and the result is transferred to the browser, so the hydrated app renders without a loading flash.
+- Automatic cleanup. Every helper registers its teardown on the owning scope's `DestroyRef`. It also
+  guards stale asynchronous work, so a slow response can never overwrite a newer one.
+- Angular SSR and hydration through `TransferState`. Queries fetch over HTTP during the server
+  render, and the library transfers the result to the browser. The hydrated app therefore renders
+  without a loading flash.
 - Built-in Clerk, Auth0, and Better Auth integration points, plus router guards and structural
   directives for authenticated UI.
 - A public testing entry point with a `MockConvexClient` for driving Convex behavior without a
@@ -78,10 +79,10 @@ These are peer dependencies, so your application controls the versions.
 | `ConvexError`                   | Re-export of Convex's typed application error, for narrowing `error()`.  |
 
 Reactive helpers expose readonly Signals only. Query-like helpers expose `data()`, `error()`,
-`status()`, and focused state Signals; mutations and actions expose `mutate()` or `run()` plus
+`status()`, and focused state Signals. Mutations and actions expose `mutate()` or `run()` plus
 `data()`, `error()`, `isLoading()`, `isSuccess()`, `status()`, and `reset()`.
 
 ## Next
 
-Continue to [Installation](/start/installation/) to add the package and register the client, then
+Continue to [Installation](/start/installation/) to add the package and register the client. Then
 build your first feature in the [Quick start](/start/quick-start/).

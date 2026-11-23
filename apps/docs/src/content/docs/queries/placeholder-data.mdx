@@ -10,9 +10,9 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import placeholderExample from '../../../examples/queries-placeholder-data.ts?raw';
 
 `placeholderData` fills `data()` with a provisional value while the first result for the
-current arguments is still loading. The classic use is a master/detail view: the list row you
-just clicked already contains most of the detail document, so the detail pane can render
-instantly instead of flashing a skeleton.
+current arguments is still loading. The common use is a master-detail view. The list row that
+you clicked already contains most of the detail document, so the detail pane can render at once
+instead of flashing a skeleton.
 
 ```ts
 type QueryPlaceholderData<Query extends QueryReference> =
@@ -20,32 +20,32 @@ type QueryPlaceholderData<Query extends QueryReference> =
   | ((args: FunctionArgs<Query>) => FunctionReturnType<Query> | undefined);
 ```
 
-Pass either a plain value or a factory. Convex values are never functions, so a
-function-typed `placeholderData` is unambiguously treated as a factory.
+Pass either a plain value or a factory. Convex values are never functions, so the helper
+always treats a function-typed `placeholderData` as a factory.
 
 <Code code={placeholderExample} lang="ts" title="todo-master-detail.component.ts" />
 
 ## A placeholder is never a success
 
-This is the whole design. Showing invented data must never be mistaken for having loaded
-real data:
+This rule is the core of the design. Invented data must never be mistaken for loaded real
+data. The signals keep the two apart:
 
-| Signal                | Value while a placeholder is shown                                                             |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| `data()`              | the placeholder value                                                                          |
-| `isPlaceholderData()` | `true`                                                                                         |
-| `isLoading()`         | `true`                                                                                         |
-| `status()`            | `'pending'`                                                                                    |
-| `isSuccess()`         | `false`                                                                                        |
-| `isRefetching()`      | `false` — explicitly excluded by `isLoading() && !isPlaceholderData() && data() !== undefined` |
-| `onSuccess`           | not called                                                                                     |
+| Signal                | Value while a placeholder is shown                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `data()`              | the placeholder value                                                                         |
+| `isPlaceholderData()` | `true`                                                                                        |
+| `isLoading()`         | `true`                                                                                        |
+| `status()`            | `'pending'`                                                                                   |
+| `isSuccess()`         | `false`                                                                                       |
+| `isRefetching()`      | `false`, explicitly excluded by `isLoading() && !isPlaceholderData() && data() !== undefined` |
+| `onSuccess`           | not called                                                                                    |
 
-`isRefetching()` being false is deliberate: it means "a real previous value is on screen
-while we revalidate". A placeholder is not a previous value, so a UI gated on
+`isRefetching()` is false on purpose. It means "a real previous value is on screen while the
+query revalidates". A placeholder is not a previous value, so a UI gated on
 `isRefetching()` correctly shows its first-load treatment.
 
 <Aside type="caution">
-  Because `status()` stays `'pending'`, a template that only renders inside `@case ('success')` will never display the
+  Because `status()` stays `'pending'`, a template that only renders inside `@case ('success')` never displays the
   placeholder. Read `data()` and `isPlaceholderData()` directly when you want the provisional render.
 </Aside>
 
@@ -59,40 +59,41 @@ while we revalidate". A placeholder is not a previous value, so a UI gated on
 | Arguments change                      | the old placeholder is dropped and the factory is re-evaluated for the new args |
 
 The error case is the one that differs from real data. `injectQuery` normally **preserves**
-existing data when the subscription fails, so the UI does not blank out — but a placeholder
-is discarded, because invented data sitting next to an error message is worse than no data.
-Once a placeholder has been replaced by a real value, that real value is preserved on error
-like any other.
+existing data when the subscription fails, so the UI does not go blank. The helper discards a
+placeholder instead, because invented data next to an error message is worse than no data.
+After a real value replaces a placeholder, the helper preserves that real value on error like
+any other.
 
 ## Precedence: real local data always wins
 
 On every resubscribe the helper resolves what to show, in this order:
 
-1. **Warm cache** — a locally cached result for the current args.
-2. **Transferred data** — a value carried over from the server render during hydration.
-3. **Preserved previous real value** — whatever `data()` already held, if it was real.
-4. **`placeholderData`** — only when none of the above applies.
+1. **Warm cache.** A locally cached result for the current args.
+2. **Transferred data.** A value carried over from the server render during hydration.
+3. **Preserved previous real value.** Whatever `data()` already held, if it was real.
+4. **`placeholderData`.** Used only when none of the above applies.
 
-So the placeholder is a last resort. Navigating back to a detail page whose value is still in
-the client cache shows the cached document, not the placeholder; and an args change on a
-query that already has real data keeps that data rather than swapping in a placeholder.
+The placeholder is therefore a last resort. If you navigate back to a detail page whose value
+is still in the client cache, the page shows the cached document, not the placeholder. An args
+change on a query that already has real data keeps that data instead of swapping in a
+placeholder.
 
-The one nuance in step 3: if what `data()` held was itself a placeholder, it is _not_
-preserved. The factory is re-evaluated against the new args, so a stale placeholder for the
-previous selection never leaks into the next one. A factory returning `undefined` means "no
-placeholder for these args", and `data()` becomes `undefined`.
+Step 3 has one exception. If `data()` held a placeholder, the helper does _not_ preserve it.
+The helper re-evaluates the factory against the new args, so a stale placeholder for the
+previous selection never carries over to the next one. A factory that returns `undefined` means
+"no placeholder for these args", and `data()` becomes `undefined`.
 
 ## Factories run untracked
 
-Placeholder factories are invoked inside `untracked()`. Signals read inside the factory — the
-list query's `data()`, a store selector, a route parameter — do **not** become dependencies of
-the subscription effect.
+The helper invokes placeholder factories inside `untracked()`. Signals that the factory reads,
+such as the list query's `data()`, a store selector, or a route parameter, do **not** become
+dependencies of the subscription effect.
 
 <Aside type="tip">
-  This is what makes the master/detail pattern safe. Seeding the detail query from `list.data()` inside the factory
-  would otherwise make every list update tear down and reopen the detail subscription.
+  Untracked factories make the master-detail pattern safe. Without them, seeding the detail query from `list.data()`
+  inside the factory would make every list update tear down and reopen the detail subscription.
 </Aside>
 
-Note the consequence: the factory is only re-evaluated when the subscription effect re-runs
-(an args change, a `refetch()`, or a skip round trip). It does not re-run when the signals it
-reads change.
+As a consequence, the helper re-evaluates the factory only when the subscription effect
+re-runs. An args change, a `refetch()`, or a skip round trip re-runs the effect. The factory
+does not re-run when the signals it reads change.

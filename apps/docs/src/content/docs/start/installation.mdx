@@ -36,8 +36,8 @@ yarn add convex convex-angular
   </TabItem>
 </Tabs>
 
-Angular, `@angular/router`, `convex`, and `rxjs` are peer dependencies — see the version ranges in
-the [Introduction](/start/introduction/#requirements).
+Angular, `@angular/router`, `convex`, and `rxjs` are peer dependencies. The
+[Introduction](/start/introduction/#requirements) lists their version ranges.
 
 ## Create a Convex deployment
 
@@ -72,10 +72,10 @@ Leave `convex dev` running while you develop. It deploys your functions on save 
 `convex/_generated/api.d.ts`, which is the typed `api` object every helper in this library takes as
 its first argument.
 
-The CLI writes your deployment URL into `.env.local` as `CONVEX_URL` (and `VITE_CONVEX_URL` /
-`NEXT_PUBLIC_CONVEX_URL` depending on the template). Angular does not read `.env` files on its own,
-so surface the value through your environment files or a build-time define — whatever your project
-already uses for configuration. The URL looks like `https://<deployment-name>.convex.cloud`.
+The CLI writes your deployment URL into `.env.local` as `CONVEX_URL`. Depending on the template, it
+also writes `VITE_CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL`. Angular does not read `.env` files on its
+own. Pass the value in through whatever your project already uses for configuration, such as your
+environment files or a build-time define. The URL looks like `https://<deployment-name>.convex.cloud`.
 
 <Aside type="caution">
   Never edit anything under `convex/_generated`. The CLI owns that directory and overwrites it on every change.
@@ -102,16 +102,16 @@ also closes the client when the injector is destroyed.
 
 <Aside type="caution">
   `provideConvex()` must appear in exactly one injector. Registering it twice in the same providers array, or in a child
-  injector below one that already registered it, throws eagerly at startup. The rules — and the deliberate route-scoped
-  alternative — are covered in [Providers](/concepts/providers/).
+  injector below one that already registered it, throws eagerly at startup. [Providers](/concepts/providers/) covers the
+  rules and the deliberate route-scoped alternative.
 </Aside>
 
-If a helper is used without a registered client, `injectConvex()` throws [Could not find `CONVEX`](/reference/errors/#could-not-find-convex).
+If you use a helper without a registered client, `injectConvex()` throws [Could not find `CONVEX`](/reference/errors/#could-not-find-convex).
 
 ## Entry points
 
-The package publishes three entry points. Import from the narrowest one that covers your need — the
-secondary entry points are separate so their dependencies never reach an application that does not
+The package publishes three entry points. Import from the narrowest one that covers your need. The
+secondary entry points are separate, so their dependencies never reach an application that does not
 use them.
 
 | Entry point                  | Contents                                                                                                                                                                                                                                                                                 |

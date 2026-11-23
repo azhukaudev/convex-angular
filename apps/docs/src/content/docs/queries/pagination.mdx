@@ -10,8 +10,7 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import paginationExample from '../../../examples/queries-pagination.ts?raw';
 
 `injectPaginatedQuery()` subscribes to a Convex paginated query and accumulates pages into a
-single growing `results()` array — the primitive behind "load more" buttons and infinite
-scroll.
+single growing `results()` array. Use it to build "load more" buttons and infinite scroll.
 
 ## Signature
 
@@ -39,34 +38,34 @@ type PaginatedQueryArgs<Query> = Omit<FunctionArgs<Query>, 'paginationOpts'>;
 type PaginatedQueryItem<Query> = FunctionReturnType<Query>['page'][number];
 ```
 
-The argument function returns your query's arguments **without** `paginationOpts` — the
-helper supplies those.
+The argument function returns your query's arguments **without** `paginationOpts`. The helper
+supplies `paginationOpts` itself.
 
 <Code code={paginationExample} lang="ts" title="paginated-todos.component.ts" />
 
 ## `PaginatedQueryOptions`
 
-| Name              | Type                                             | Default          | Description                                                                                 |
-| ----------------- | ------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------- |
-| `initialNumItems` | `number \| Signal<number>`                       | — (required)     | Page size for the first page. A signal is read reactively; changing it restarts pagination. |
-| `injectRef`       | `EnvironmentInjector`                            | ambient injector | Injector used to create the query outside the current injection context.                    |
-| `onSuccess`       | `(results: PaginatedQueryItem<Query>[]) => void` | —                | Invoked with the accumulated results on every emission except `LoadingFirstPage`.           |
-| `onError`         | `(err: Error) => void`                           | —                | Server render only today: invoked when the first-page fetch fails. See [Errors](#errors).   |
+| Name              | Type                                             | Default          | Description                                                                                                 |
+| ----------------- | ------------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `initialNumItems` | `number \| Signal<number>`                       | — (required)     | Page size for the first page. The helper reads a signal reactively, and changing it restarts pagination.    |
+| `injectRef`       | `EnvironmentInjector`                            | ambient injector | Injector used to create the query outside the current injection context.                                    |
+| `onSuccess`       | `(results: PaginatedQueryItem<Query>[]) => void` | —                | Invoked with the accumulated results on every emission except `LoadingFirstPage`.                           |
+| `onError`         | `(err: Error) => void`                           | —                | Invoked when the first-page fetch fails. Today this happens only in a server render. See [Errors](#errors). |
 
 `initialNumItems` is part of the subscription identity. A different page size means a
 different subscription, so changing the signal tears the current one down and reloads from
 the first page.
 
-`onSuccess` is skipped for `LoadingFirstPage` emissions because the results are not complete
-yet, and — like the other helpers — it does not fire for a first page seeded from a server
-render during hydration.
+The helper skips `onSuccess` for `LoadingFirstPage` emissions because the results are not
+complete yet. Like the other helpers, it also does not fire `onSuccess` for a first page seeded
+from a server render during hydration.
 
 ## `PaginatedQueryResult`
 
 | Name                 | Type                                  | Description                                                                                                                        |
 | -------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `results`            | `Signal<PaginatedQueryItem<Query>[]>` | Accumulated items across all loaded pages. `[]` before the first page and while skipped.                                           |
-| `error`              | `Signal<Error \| undefined>`          | Latest error; cleared on the next successful emission. Only a server-render or mock-driven failure sets it: see [Errors](#errors). |
+| `error`              | `Signal<Error \| undefined>`          | Latest error, cleared on the next successful emission. Only a server-render or mock-driven failure sets it. See [Errors](#errors). |
 | `isLoadingFirstPage` | `Signal<boolean>`                     | True while the first page is loading.                                                                                              |
 | `isLoadingMore`      | `Signal<boolean>`                     | True while an additional page is loading.                                                                                          |
 | `canLoadMore`        | `Signal<boolean>`                     | True when the client reports more items are available.                                                                             |
@@ -74,7 +73,7 @@ render during hydration.
 | `isSkipped`          | `Signal<boolean>`                     | True when the argument function returned `skipToken`.                                                                              |
 | `isSuccess`          | `Signal<boolean>`                     | `!isLoadingFirstPage() && !isSkipped() && !error()`.                                                                               |
 | `status`             | `Signal<PaginatedQueryStatus>`        | `'pending' \| 'success' \| 'error' \| 'skipped'`.                                                                                  |
-| `loadMore`           | `(numItems: number) => boolean`       | Request more items. Returns whether loading was actually initiated.                                                                |
+| `loadMore`           | `(numItems: number) => boolean`       | Request more items. Returns whether loading started.                                                                               |
 | `reset`              | `() => void`                          | Discard loaded pages and reload from the first page.                                                                               |
 
 `status()` is derived exactly as for a single query:
@@ -83,8 +82,8 @@ render during hydration.
 status = isSkipped() ? 'skipped' : isLoadingFirstPage() ? 'pending' : error() ? 'error' : 'success';
 ```
 
-Note that `'success'` covers "first page loaded" — the list may still have more pages to
-fetch. Use `canLoadMore()` / `isExhausted()` for that distinction, not `status()`.
+`'success'` means "first page loaded". The list may still have more pages to fetch. Use
+`canLoadMore()` and `isExhausted()` for that distinction, not `status()`.
 
 `reset()` bumps a version that changes the subscription identity, so it resubscribes from the first page even when the arguments are unchanged.
 
@@ -100,17 +99,18 @@ each to a fixed combination of signals:
 | `CanLoadMore`      | `false`              | `false`         | `true`        | `false`       | `'success'` |
 | `Exhausted`        | `false`              | `false`         | `false`       | `true`        | `'success'` |
 
-Exactly one of the four booleans is true at a time. In particular `canLoadMore()` is `false`
-_during_ a `LoadingMore` round trip, so a button disabled on `!canLoadMore()` is
-automatically disabled while the next page is in flight.
+Exactly one of the four booleans is true at a time. In particular, `canLoadMore()` is `false`
+_during_ a `LoadingMore` round trip. A button disabled on `!canLoadMore()` is therefore
+disabled while the next page loads.
 
-`results()` is updated on every emission, including `LoadingFirstPage`.
+The helper updates `results()` on every emission, including `LoadingFirstPage`.
 
 Two other states fall outside the table:
 
-- **Before the first change detection**, the result reads as an empty first page still
-  loading: `results()` is `[]`, `isLoadingFirstPage()` is `true`, `status()` is `'pending'`.
-- **Skipped**: `results()` is `[]`, all four booleans are `false`, `isSkipped()` is `true`,
+- **Before the first change detection**, the result reads as an empty first page that is
+  still loading. `results()` is `[]`, `isLoadingFirstPage()` is `true`, and `status()` is
+  `'pending'`.
+- **Skipped.** `results()` is `[]`, all four booleans are `false`, `isSkipped()` is `true`,
   and `loadMore()` returns `false`.
 
 ## Errors
@@ -118,34 +118,35 @@ Two other states fall outside the table:
 ### In the browser: a failed page query is not reported
 
 <Aside type="caution" title="A failed page query is not reported to the helper">
-  When the server fails one of a paginated query's page queries (your paginated function throws), the Convex client
-  throws while it computes the paginated result, inside its own transition handling (verified with `convex@1.49.0`). The
-  helper never hears about it: `onError` is not called, `error()` stays `undefined`, and the list silently stops
-  updating.
+  Suppose one of a paginated query's page queries fails on the server because your paginated function throws. The Convex
+  client then throws while it computes the paginated result, inside its own transition handling, as verified with
+  `convex@1.49.0`. The helper never learns of the failure. `onError` is not called, `error()` stays `undefined`, and the
+  list silently stops updating.
 </Aside>
 
 The failure has these consequences:
 
-- Every `onUpdate` listener the client registered **after** this subscription, including other `injectQuery()` calls,
-  stops receiving updates until the failed subscription is torn down or a later server run of that page succeeds.
+- Every `onUpdate` listener that the client registered **after** this subscription stops receiving updates. Those
+  listeners include other `injectQuery()` calls. They receive nothing until the failed subscription is torn down or a
+  later server run of that page succeeds.
 - The transition that carried the failure is dropped for every listener, so other query updates batched into it are
   lost until those queries change again.
-- `reset()` does not throw, but the resubscription it triggers does while the failed page is still cached, and Angular
-  reports that to its `ErrorHandler`. The client still asks the server again, and if that run succeeds the list
-  recovers. `error()` never reports the failure, and the helper loses its handle on the new subscription, so it is never
-  unsubscribed.
+- `reset()` does not throw. The resubscription that it triggers does throw while the failed page is still cached, and
+  Angular reports that error to its `ErrorHandler`. The client still asks the server again, and if that run succeeds,
+  the list recovers. `error()` never reports the failure. The helper also loses its handle on the new subscription, so
+  that subscription is never unsubscribed.
 
-The failed transition happens inside the Convex client (observed with `convex@1.49.0`), where the library cannot
-intercept it. Make paginated query functions return an empty page or an explicit result for expected failures instead
+The failed transition happens inside the Convex client, where the library cannot intercept it, as observed with
+`convex@1.49.0`. Make paginated query functions return an empty page or an explicit result for expected failures instead
 of throwing.
 
 ### During a server render
 
 The server render fetches the first page once over HTTP. When that fetch fails, `onError` is called, `error()` holds the
 `Error`, `status()` is `'error'`, `isLoadingFirstPage()` is `false`, and `results()` is `[]`. `canLoadMore()`,
-`isLoadingMore()` and `isExhausted()` stay `false`.
+`isLoadingMore()`, and `isExhausted()` stay `false`.
 
-## `loadMore()` returns a boolean — check it
+## Check the boolean that `loadMore()` returns
 
 ```ts
 loadMore: (numItems: number) => boolean;
@@ -156,15 +157,15 @@ skipped, a load is already in flight, the list is exhausted, the live subscripti
 synced, or the owning injection context has been destroyed.
 
 <Aside type="danger">
-**SSR/hydration gotcha.** After a server render, the first page is seeded from the
-transferred data so the hydrated DOM matches the server HTML — which means `canLoadMore()`
-can already be `true` while `loadMore()` still returns `false`, because the live subscription
-has not delivered a real emission yet and the helper has no `loadMore` handle to call.
+**SSR and hydration gotcha.** After a server render, the helper seeds the first page from the
+transferred data so the hydrated DOM matches the server HTML. As a result, `canLoadMore()` can
+already be `true` while `loadMore()` still returns `false`. The live subscription has not
+delivered a real emission yet, so the helper has no `loadMore` handle to call.
 
-A button gated only on `canLoadMore()` therefore looks enabled but does nothing for a brief
-window right after hydration. Use the return value: if `loadMore()` returns `false`, keep the
-button in a pending state and let the user retry, or drive the enabled state from your own
-"has synced" signal.
+A button gated only on `canLoadMore()` therefore looks enabled but does nothing for a short
+time right after hydration. Use the return value. If `loadMore()` returns `false`, keep the
+button in a pending state and let the user retry. You can also drive the enabled state from
+your own "has synced" signal.
 
 </Aside>
 
@@ -172,7 +173,7 @@ button in a pending state and let the user retry, or drive the enabled state fro
 
 The helper is built on Convex's experimental paginated subscription API
 (`onPaginatedUpdate_experimental`). If the injected client does not expose it, the
-subscription effect throws [this error](/reference/errors/#paginated-queries-require-experimental-client-support). It surfaces during change detection, not at injection time. If you see it in a test, the mock client provided for `CONVEX` is missing `onPaginatedUpdate_experimental`.
+subscription effect throws [this error](/reference/errors/#paginated-queries-require-experimental-client-support). The error appears during change detection, not at injection time. If you see it in a test, the mock client provided for `CONVEX` is missing `onPaginatedUpdate_experimental`.
 
 ## Related
 

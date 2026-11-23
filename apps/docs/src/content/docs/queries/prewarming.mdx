@@ -10,11 +10,11 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import prewarmExample from '../../../examples/queries-prewarming.ts?raw';
 
 `injectPrewarmQuery()` opens a short-lived background subscription for a query and its
-arguments. Nothing is rendered from it — the point is that the result lands in the Convex
-client's local cache, so an `injectQuery()` for the same query and args a moment later reads
-a warm value instead of waiting for a round trip.
+arguments. Nothing renders from that subscription. Its result goes into the Convex client's
+local cache, so an `injectQuery()` for the same query and args a moment later reads a warm
+value instead of waiting for a round trip.
 
-The natural trigger is intent: a hover, a focus, a pointerdown on a link.
+Trigger a prewarm on user intent, such as a hover, a focus, or a pointerdown on a link.
 
 ## Signature
 
@@ -31,8 +31,8 @@ interface PrewarmQueryResult<Query extends PrewarmQueryReference> {
 }
 ```
 
-Note the shape: the query is bound once, and `prewarm()` is called with the arguments. One
-helper covers every row in a list.
+You bind the query once and call `prewarm()` with the arguments. One helper covers every row
+in a list.
 
 <Code code={prewarmExample} lang="ts" title="user-list.component.ts" />
 
@@ -50,12 +50,12 @@ helper covers every row in a list.
   independently.
 </Aside>
 
-The window is a trade-off. Too short and the cache is already cold by the time the user
-clicks; too long and you hold subscriptions for rows the user never visits. The 5 second
-default covers a normal hover-then-click. For a list where hovering is incidental, shorten
-it; for a deliberate "open in a moment" flow, lengthen it. Values above 2,147,483,647 ms (about
-24.8 days), including `Infinity`, are capped to that limit; the subscription is still released
-when the owning scope is destroyed.
+The window length is a trade-off. If the window is too short, the cache is already cold by the
+time the user clicks. If it is too long, you hold subscriptions for rows the user never visits.
+The 5-second default covers a normal hover-then-click. Shorten it for a list where hovering is
+incidental. Lengthen it for a deliberate "open in a moment" flow. Values above 2,147,483,647 ms,
+including `Infinity`, are capped to that limit, which is about 24.8 days. The subscription is
+still released when the owning scope is destroyed.
 
 `onError` receiving the args matters for a shared helper: without them you cannot tell which
 row's prewarm failed.
@@ -72,18 +72,18 @@ prewarm(args: FunctionArgs<Query>): Promise<boolean>;
 | `false`  | The subscription failed.                                                                                                                  |
 | `false`  | The `extendSubscriptionFor` window expired before any result arrived.                                                                     |
 | `false`  | The owning scope (component or `injectRef` injector) was destroyed before a result arrived.                                               |
-| `false`  | Server-side rendering — the client is disabled and prewarming is a no-op.                                                                 |
+| `false`  | Server-side rendering, where the client is disabled and prewarming is a no-op.                                                            |
 
 The promise settles once, at whichever of those happens first. A subscription that expires
 _after_ a result already arrived leaves the promise resolved `true`.
 
 The promise never rejects, so `void prewarm(...)` is a safe fire-and-forget call. On the
-error path the subscription is disposed immediately rather than waiting out the timer.
+error path, the helper disposes the subscription immediately instead of waiting for the timer.
 
 <Aside type="caution">
-  `prewarm()` resolving `true` means the value was cached, not that it is still cached. Once the window expires the
-  subscription is dropped and the entry may be evicted. Treat prewarming as an optimization, never as a precondition —
-  the routed component must still handle its own pending state.
+  When `prewarm()` resolves `true`, the value was cached. That result does not mean the value is still cached. Once the
+  window expires, the subscription is dropped and the entry may be evicted. Treat prewarming as an optimization, never
+  as a precondition. The routed component must still handle its own pending state.
 </Aside>
 
 ## The hover-or-intent pattern
@@ -94,18 +94,18 @@ Wire `onIntent` to `mouseenter` and `focus` on a `routerLink` anchor so keyboard
 same benefit. The link navigates on click by itself, and the cache is probably warm already.
 
 To hold navigation until the cache is warm, call `openWhenWarm` from the click handler of an
-element that does not navigate by itself, such as `<button type="button">`. Do not put it next
-to `routerLink`: `RouterLink` navigates on every click, even when another `(click)` handler
+element that does not navigate by itself, such as `<button type="button">`. Do not combine it
+with `routerLink`. `RouterLink` navigates on every click, even when another `(click)` handler
 calls `preventDefault()`, so the `await` would never delay anything. Because `prewarm()`
-resolves `false` rather than rejecting, the `await` form degrades to a normal loading state
-instead of blocking navigation.
+resolves `false` and never rejects, the `await` form falls back to a normal loading state and
+does not block navigation.
 
-Server-side rendering needs no guard: `prewarm()` short-circuits on a disabled client and
-resolves `false` immediately, so it never registers a timer that would delay SSR stability.
+Server-side rendering needs no guard. On a disabled client, `prewarm()` returns early and
+resolves `false` immediately. It never registers a timer that would delay SSR stability.
 
 ## Prewarming vs. the route resolver
 
-Both warm the cache before a component renders; they differ in who waits.
+Both warm the cache before a component renders. They differ in who waits.
 
 |                   | `injectPrewarmQuery`                  | [`convexQueryResolver`](/queries/route-resolver/) |
 | ----------------- | ------------------------------------- | ------------------------------------------------- |

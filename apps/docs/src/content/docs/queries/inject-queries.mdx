@@ -10,9 +10,9 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import injectQueriesExample from '../../../examples/queries-inject-queries.ts?raw';
 
 `injectQueries()` manages a keyed group of subscriptions behind three record-shaped signals.
-Reach for it when the _set_ of queries is itself reactive — one query per selected row, per
-open tab, per visible chart — or when several related queries should share one aggregate
-loading state.
+Use it when the _set_ of queries is itself reactive, such as one query per selected row, per
+open tab, or per visible chart. It also fits when several related queries should share one
+aggregate loading state.
 
 For a fixed handful of unrelated queries, several `injectQuery()` calls are simpler and give
 you better types per query.
@@ -48,7 +48,7 @@ helper reconciles the resulting key set against the live subscriptions.
 | `onSuccess` | `(key: string, data: unknown) => void` | —                | Invoked for every real emission, with the definition key it belongs to.  |
 | `onError`   | `(key: string, err: Error) => void`    | —                | Invoked when a keyed query fails.                                        |
 
-The callbacks are untyped in `data` because the group is heterogeneous — narrow on `key`, or
+The callbacks are untyped in `data` because the group mixes query types. Narrow on `key`, or
 read the typed value from `results()` instead.
 
 Like [`injectQuery`](/queries/inject-query/#when-onsuccess-fires), `onSuccess` fires for every value the Convex client emits, including the replay of a warm-cache value one macrotask after subscribe. Data transferred from a server render does not trigger it.
@@ -63,13 +63,13 @@ Like [`injectQuery`](/queries/inject-query/#when-onsuccess-fires), `onSuccess` f
 | `isLoading` | `Signal<boolean>`                                                 | True while **any** key's status is `'pending'`.                                            |
 | `refetch`   | `() => void`                                                      | Resubscribe every active key.                                                              |
 
-`isLoading` is literally `Object.values(statuses()).some((s) => s === 'pending')`. It is an
-"any key pending" aggregate, not "all keys pending" — one slow query keeps the whole group
-loading. When that is too coarse, read `statuses()` per key.
+`isLoading` is exactly `Object.values(statuses()).some((s) => s === 'pending')`. It means
+"any key pending", not "all keys pending". One slow query keeps the whole group loading. For
+finer detail, read `statuses()` per key.
 
 ## The key distinction: removing a key vs. skipping it
 
-This is the single most important thing to get right about `injectQueries`.
+This distinction matters more than any other part of `injectQueries`.
 
 <Aside type="caution">
   **Removing a key from the definition deletes it from `results()`, `errors()`, and `statuses()`. Assigning `skipToken`
@@ -105,13 +105,13 @@ const skipped = injectQueries(() => ({
 | Contributes to `isLoading()`          | no          | no                     |
 | Template read `statuses()['profile']` | `undefined` | `'skipped'`            |
 
-Choose by what the template needs to say. A key that is genuinely gone — an unpinned row, a
-closed tab — should be removed. A key that is waiting on a precondition — no user selected
-yet — should be `skipToken`, so the template can render "select a user" from
-`statuses().profile === 'skipped'` rather than from a missing property.
+Choose by what the template needs to say. Remove a key that is gone for good, such as an
+unpinned row or a closed tab. Set a key to `skipToken` when it waits on a precondition, such as
+no user selected yet. The template can then render "select a user" from
+`statuses().profile === 'skipped'` instead of from a missing property.
 
-Removal also disposes correctly in both directions: a removed key's subscription is
-unsubscribed, and a late callback from it cannot resurrect the key in the records.
+Removal also cleans up fully. The helper unsubscribes a removed key's subscription, and a late
+callback from that subscription cannot add the key back to the records.
 
 ## Per-key reconciliation and stale-work guarding
 
@@ -119,16 +119,18 @@ Each re-run of the definitions function reconciles keys independently:
 
 - A key whose query name **and** serialized args are unchanged keeps its live subscription.
   Changing one key's args resubscribes only that key.
-- A key whose definition changed is unsubscribed and resubscribed. Its `errors()` entry is
-  cleared and its `statuses()` entry goes back to `'pending'`, while its existing
-  `results()` entry is left in place.
-- Callbacks are matched against the subscription object that is currently registered for the
-  key. A result from a replaced subscription is dropped, so a slow response for old arguments
-  can never overwrite a newer one — and a result for a removed key is ignored entirely.
+- The helper unsubscribes and resubscribes a key whose definition changed. It clears that
+  key's `errors()` entry and sets its `statuses()` entry back to `'pending'`. The key's
+  existing `results()` entry stays in place.
+- The helper matches each callback against the subscription object that is currently
+  registered for the key. It drops a result from a replaced subscription, so a slow response
+  for old arguments can never overwrite a newer one. It ignores a result for a removed key
+  entirely.
 
-Before the live subscription emits, each key is seeded like a single query: the warm client
-cache first (status stays `'pending'`), then data transferred from a server render (which
-reports `'success'` immediately so hydration matches the server HTML).
+Before the live subscription emits, the helper seeds each key the same way as a single query.
+It checks the warm client cache first, and the status stays `'pending'`. It then checks data
+transferred from a server render, which reports `'success'` immediately so hydration matches
+the server HTML.
 
 ## `refetch()`
 
@@ -147,9 +149,9 @@ queries.results().user; // still the previously loaded user
 queries.isLoading(); // true
 ```
 
-Combine that with an `isLoading()`-driven affordance rather than an empty state, or the whole
-dashboard will blink on every refresh.
+Pair that with a loading indicator driven by `isLoading()` instead of an empty state.
+Otherwise the whole dashboard blinks on every refresh.
 
 As with [`injectQuery().refetch()`](/queries/inject-query/#refetch), the Convex client replays each key's previous result
-— a value or an error — on the next macrotask, before the server answers, and a key whose query and arguments another
-subscriber also holds sends no request at all.
+on the next macrotask, before the server answers. That result can be a value or an error. A key whose query and
+arguments another subscriber also holds sends no request at all.

@@ -27,11 +27,11 @@ interface InjectConvexConnectionStateOptions {
 }
 ```
 
-The return value is a **readonly** `Signal<ConnectionState>`. It is seeded with the client's current
-state and updated on every change the client publishes; the subscription is released automatically
-when the owning scope is destroyed.
+The return value is a **readonly** `Signal<ConnectionState>`. The helper seeds it with the client's
+current state and updates it on every change the client publishes. The helper releases the
+subscription automatically when the owning scope is destroyed.
 
-`ConnectionState` is Convex's own type, imported from `convex/browser` when you need to annotate it:
+`ConnectionState` is Convex's own type. To annotate it, import it from `convex/browser`:
 
 ```typescript
 import { ConnectionState } from 'convex/browser';
@@ -39,16 +39,16 @@ import { ConnectionState } from 'convex/browser';
 
 ## `ConnectionState` fields
 
-| Field                         | Type           | Meaning                                                                                                                                                                                    |
-| ----------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hasInflightRequests`         | `boolean`      | True while at least one request (mutation or action) is outstanding.                                                                                                                       |
-| `isWebSocketConnected`        | `boolean`      | True while the WebSocket to the Convex backend is currently connected.                                                                                                                     |
-| `timeOfOldestInflightRequest` | `Date \| null` | When the oldest still-outstanding request started, or `null` when nothing is in flight. Useful for "this is taking a while" affordances.                                                   |
-| `hasEverConnected`            | `boolean`      | True once the client has opened a WebSocket to the "ready" state at least once. Distinguishes a first connection from a dropped one.                                                       |
-| `connectionCount`             | `number`       | How many times this client has connected to the backend. A high number indicates trouble keeping a stable connection — server errors, bad internet, or expiring auth all force reconnects. |
-| `connectionRetries`           | `number`       | How many times this client has tried and failed to connect.                                                                                                                                |
-| `inflightMutations`           | `number`       | Number of mutations currently in flight.                                                                                                                                                   |
-| `inflightActions`             | `number`       | Number of actions currently in flight.                                                                                                                                                     |
+| Field                         | Type           | Meaning                                                                                                                                                                                   |
+| ----------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hasInflightRequests`         | `boolean`      | True while at least one request (mutation or action) is outstanding.                                                                                                                      |
+| `isWebSocketConnected`        | `boolean`      | True while the WebSocket to the Convex backend is currently connected.                                                                                                                    |
+| `timeOfOldestInflightRequest` | `Date \| null` | When the oldest still-outstanding request started, or `null` when nothing is in flight. Useful for "this is taking a while" indicators.                                                   |
+| `hasEverConnected`            | `boolean`      | True once the client has opened a WebSocket to the "ready" state at least once. Distinguishes a first connection from a dropped one.                                                      |
+| `connectionCount`             | `number`       | How many times this client has connected to the backend. A high number indicates trouble keeping a stable connection. Server errors, bad internet, or expiring auth all force reconnects. |
+| `connectionRetries`           | `number`       | How many times this client has tried and failed to connect.                                                                                                                               |
+| `inflightMutations`           | `number`       | Number of mutations currently in flight.                                                                                                                                                  |
+| `inflightActions`             | `number`       | Number of actions currently in flight.                                                                                                                                                    |
 
 <Aside type="note">
   Convex documents `ConnectionState` as a type that may grow in future versions of the `convex` package. Read the fields
@@ -59,14 +59,14 @@ import { ConnectionState } from 'convex/browser';
 
 <Code code={connectionState} lang="ts" title="connection-indicator.component.ts" />
 
-The interesting states are the combinations: `isWebSocketConnected` alone tells you the socket is up,
-but pairing it with `hasEverConnected` separates "connecting for the first time" from "we lost the
-connection", and `connectionRetries` tells you the client is actively failing rather than idle.
+Combine the fields to tell states apart. `isWebSocketConnected` alone tells you the socket is up.
+Pair it with `hasEverConnected` to separate "connecting for the first time" from "we lost the
+connection". `connectionRetries` tells you the client is actively failing rather than idle.
 
 ## Server-side rendering
 
-During a server render the Convex client is disabled and its connection-state accessors throw. The
-helper detects this and returns a static, never-updating snapshot instead:
+During a server render, the Convex client is disabled and its connection-state accessors throw. The
+helper checks for a disabled client and returns a static snapshot that never updates:
 
 ```typescript
 {
@@ -81,11 +81,10 @@ helper detects this and returns a static, never-updating snapshot instead:
 }
 ```
 
-No subscription is created and the value never changes for the lifetime of that render. A naive
-connection indicator therefore server-renders as "connecting"/"offline" and switches to the real
-state after hydration. If that flicker matters, render the indicator only once the client is live —
-for example by gating it on `hasEverConnected` — rather than making it the first thing a visitor
-sees.
+The helper creates no subscription, and the value stays the same for the lifetime of that render. A
+naive connection indicator therefore server-renders as "connecting" or "offline" and switches to the
+real state after hydration. If that flicker matters, do not make the indicator the first thing a
+visitor sees. Render it only once the client is live, for example by gating it on `hasEverConnected`.
 
 ## Errors
 
@@ -93,5 +92,5 @@ The helper resolves the client through `injectConvex()`, so a missing provider t
 
 ## Related
 
-- [injectConvex](/reference/convex-client/) — the client this state comes from.
-- [Server-side rendering](/ssr/overview/) — the disabled-client behavior in context.
+- [injectConvex](/reference/convex-client/): the client this state comes from.
+- [Server-side rendering](/ssr/overview/): the disabled-client behavior in context.

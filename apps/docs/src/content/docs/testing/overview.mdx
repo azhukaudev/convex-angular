@@ -8,28 +8,29 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 Every helper in this library reads its data through the `CONVEX` injection token. The
-`convex-angular/testing` entry point exists so a test can put something else behind that token: an
-in-memory `MockConvexClient` that captures every subscription and invocation the helpers make, and
-hands the test the controls to drive them.
+`convex-angular/testing` entry point lets a test put an in-memory `MockConvexClient` behind that
+token instead. The mock captures every subscription and invocation the helpers make, and gives the
+test the controls to drive them.
 
-That means no deployment, no WebSocket, and no network. A query does not resolve until your test
-emits a value; a mutation's promise does not settle until your test settles it. Timing is entirely
-yours, so loading states, error states, and out-of-order responses are all reachable deterministically.
+A test then needs no deployment, no WebSocket, and no network. A query does not resolve until your
+test emits a value. A mutation's promise does not settle until your test settles it. Your test
+controls the timing, so it can reach loading states, error states, and out-of-order responses
+deterministically.
 
 ```typescript
 import { MockConvexClient, provideConvexTesting } from 'convex-angular/testing';
 ```
 
-Alongside `MockConvexClient` and `provideConvexTesting`, the entry point exports
-`MockConvexAuthProvider` and `provideConvexAuthTesting` for testing components that use auth (see
-below), plus the types describing what each mock captures. See
+Besides `MockConvexClient` and `provideConvexTesting`, the entry point exports `MockConvexAuthProvider`
+and `provideConvexAuthTesting` for testing components that use auth, as described below. It exports the types that describe what each mock
+captures too. See
 [Mock reference](/testing/mock-convex-client/) for the full API and
 [Driving state](/testing/driving-state/) for the how-to matrix.
 
 ## Setting up a TestBed
 
-`provideConvexTesting(client)` returns providers registering your mock under the `CONVEX` token.
-Drop it into `TestBed.configureTestingModule`. You do **not** call `provideConvex()` in tests — the
+`provideConvexTesting(client)` returns providers that register your mock under the `CONVEX` token.
+Add it to `TestBed.configureTestingModule`. You do **not** call `provideConvex()` in tests. The
 testing provider replaces it.
 
 ```typescript
@@ -50,22 +51,22 @@ afterEach(() => {
 });
 ```
 
-Keep the mock in a variable. The argument is optional — `provideConvexTesting()` creates a fresh
-mock — but then the test has no handle to drive it with.
+Keep the mock in a variable. The argument is optional, and `provideConvexTesting()` creates a new
+mock without it. The test then has no handle to drive that mock with.
 
 <Aside type="caution">
-  `MockConvexClient` has no reset method. Its capture arrays (`querySubscriptions`, `paginatedSubscriptions`,
-  `mutationCalls`, `actionCalls`, `authRegistrations`, `localQueryResultCalls`, `refusedSubscriptions`) are never
-  cleared, and neither are its counters (`clearAuthCount`, `hasAuthCount`, the connection-state counts). Construct a new
-  `MockConvexClient` in `beforeEach` so index-based assertions such as `convex.mutationCalls[0]` refer to the current
-  test's call and not a leftover from the previous one.
+  `MockConvexClient` has no reset method. It never clears its capture arrays: `querySubscriptions`,
+  `paginatedSubscriptions`, `mutationCalls`, `actionCalls`, `authRegistrations`, `localQueryResultCalls`, and
+  `refusedSubscriptions`. It never resets its counters either: `clearAuthCount`, `hasAuthCount`, and the
+  connection-state counts. Construct a new `MockConvexClient` in `beforeEach` so index-based assertions such as
+  `convex.mutationCalls[0]` refer to the current test's call and not a leftover from the previous one.
 </Aside>
 
 ### Components that use auth
 
-`provideConvexTesting()` registers the `CONVEX` token and nothing more, so `injectAuth()`, the auth
+`provideConvexTesting()` registers the `CONVEX` token and nothing more. `injectAuth()`, the auth
 directives, and the route guards still need their own registration in the test. `MockConvexAuthProvider`
-plus `provideConvexAuthTesting()` cover the common case in one call:
+and `provideConvexAuthTesting()` cover the common case in one call:
 
 ```typescript
 TestBed.configureTestingModule({
@@ -74,15 +75,16 @@ TestBed.configureTestingModule({
 ```
 
 `provideConvexAuthTesting(provider)` registers your `MockConvexAuthProvider` instance under
-`CONVEX_AUTH` and calls `provideConvexAuth()` — the same pairing a production `ConvexAuthProvider`
-needs, just pre-wired. That pairing is what makes the mock's auth surface interesting: the double
-plays the identity system — Clerk, Auth0, Better Auth, your own session service — and
-`convex.lastAuthRegistration()` plays Convex answering back. See
+`CONVEX_AUTH` and calls `provideConvexAuth()`. A production `ConvexAuthProvider` needs the same
+pairing, and this call wires it for you. With that pairing, each side of auth has its own test
+handle. The double stands in for the identity system, such as Clerk, Auth0, Better Auth, or your own
+session service. `convex.lastAuthRegistration()` stands in for Convex answering back. See
 [Authentication](/testing/driving-state/#authentication).
 
-A custom `ConvexAuthProvider` object literal is still fine for unusual shapes — a provider missing
-optional members, or one a test needs to fail in ways the double's typed API cannot express — behind
-`{ provide: CONVEX_AUTH, useValue: ... }` plus `provideConvexAuth()`.
+For unusual shapes, a custom `ConvexAuthProvider` object literal still works behind
+`{ provide: CONVEX_AUTH, useValue: ... }` plus `provideConvexAuth()`. Use one for a provider that is
+missing optional members, or for one that a test needs to fail in ways the double's typed API cannot
+express.
 
 ## A complete component test
 
@@ -126,7 +128,7 @@ export class TodoList {
 }
 ```
 
-The test drives both sides of it:
+The test drives both the query and the mutation:
 
 ```typescript title="todo-list.spec.ts"
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
@@ -199,15 +201,16 @@ describe('TodoList', () => {
 });
 ```
 
-The library's own tests use Jest with `jest-preset-angular` and a zone-based `TestBed`. Nothing in
-the mock depends on that choice — it is a plain object graph — but the change-detection rhythm below
-assumes a zone-based fixture.
+The library's own tests use Jest with `jest-preset-angular` and a zone-based `TestBed`. The mock is
+a plain object graph, so nothing in it depends on that choice. The change-detection rhythm below
+does assume a zone-based fixture.
 
 ## The rhythm: subscribe, emit, detect
 
 Query helpers do not subscribe when they are injected. `injectQuery()`, `injectQueries()`, and
 `injectPaginatedQuery()` each open their subscription inside an `effect()`, and effects do not run
-until change detection runs. This has one concrete consequence for tests:
+until change detection runs. Tests must therefore run change detection before they look for a
+subscription:
 
 ```typescript
 const fixture = TestBed.createComponent(TodoList);
@@ -222,7 +225,7 @@ expect(convex.querySubscriptions).toHaveLength(1);
 ```
 
 The same applies after any change to a signal the argument function reads. Setting the signal marks
-the effect dirty; it does not run it. Run change detection again, and the effect re-subscribes:
+the effect dirty but does not run it. Run change detection again, and the effect re-subscribes:
 
 ```typescript
 fixture.componentInstance.category.set('work');
@@ -236,24 +239,24 @@ expect(convex.lastQuerySubscription()!.args).toEqual({ category: 'work' });
 ```
 
 Inside `fakeAsync`, follow `detectChanges()` with `tick()` to flush the microtasks the helpers
-schedule. Emissions themselves are synchronous: `emit()` calls the helper's callback directly, so the
-signals update on the spot and can be asserted without another `tick()`. Change detection is still
-needed before asserting rendered DOM.
+schedule. Emissions themselves are synchronous. `emit()` calls the helper's callback directly, so the
+signals update at once and you can assert them without another `tick()`. Run change detection
+before you assert rendered DOM.
 
 <Aside type="tip">
   A short checklist for any Convex-backed component test:
 
-1. Fresh `MockConvexClient` in `beforeEach`.
-2. `createComponent` then `detectChanges()` (and `tick()` under `fakeAsync`) — this is what
-   subscribes.
-3. Assert the captured subscription's `args`, so a wrong argument fails loudly instead of silently
+1. Create a new `MockConvexClient` in `beforeEach`.
+2. Call `createComponent`, then `detectChanges()`, plus `tick()` under `fakeAsync`. This step
+   opens the subscription.
+3. Assert the captured subscription's `args`, so a wrong argument fails the test instead of
    querying nothing.
-4. `emit()` / `resolve()` to drive, then `detectChanges()` before asserting the DOM.
-5. `detectChanges()` again after every signal change that feeds an argument function.
+4. Drive the state with `emit()` or `resolve()`, then call `detectChanges()` before you assert the DOM.
+5. Call `detectChanges()` again after every signal change that feeds an argument function.
 
 </Aside>
 
 ## Next
 
-[Driving state](/testing/driving-state/) is the practical matrix: results, errors, pages, mutation
-settlement, authentication, warm-cache prefill, connection state, and the disabled (SSR) mock.
+[Driving state](/testing/driving-state/) lists how to drive results, errors, pages, mutation
+settlement, authentication, warm-cache prefill, connection state, and the disabled mock for SSR.

@@ -9,10 +9,9 @@ import { Aside, Code } from '@astrojs/starlight/components';
 
 import actionExample from '../../../examples/mutations-action.ts?raw';
 
-`injectAction()` creates a reactive caller for a Convex action. Actions are the
-place for work that reaches beyond the database — calling third-party APIs,
-sending email, talking to an LLM — so they run outside a transaction and cannot
-be replayed by the client.
+`injectAction()` creates a reactive caller for a Convex action. Actions do work outside the
+database, such as calling third-party APIs, sending email, or talking to an LLM. They therefore
+run outside a transaction, and the client cannot replay them.
 
 ```ts
 function injectAction<Action extends ActionReference>(
@@ -21,7 +20,7 @@ function injectAction<Action extends ActionReference>(
 ): ActionResult<Action>;
 ```
 
-`ActionReference` is `FunctionReference<'action'>`. As with mutations, call it
+`ActionReference` is `FunctionReference<'action'>`. As with mutations, call `injectAction()`
 from an injection context or pass an explicit `injectRef`.
 
 <Code code={actionExample} lang="ts" title="send-email.component.ts" />
@@ -37,16 +36,16 @@ from an injection context or pass an explicit `injectRef`.
 | `onError`   | `(err: Error) => void`                       | —       | Called after `error` is written, for the latest call only. Receives the normalized `Error`.                                                              |
 
 <Aside type="caution" title="No optimisticUpdate">
-  `ActionOptions` deliberately omits `optimisticUpdate`. The Convex client applies an optimistic update to a mutation it
-  sends itself; a mutation that an action calls with `ctx.runMutation` runs on the server, out of its reach. For
-  optimistic feedback, call a mutation from the client with an `optimisticUpdate`, have that mutation write the change
-  and schedule the action with `ctx.scheduler.runAfter(0, …)`, or render a pending state from the action's
-  `isLoading()`. See [Optimistic updates](/mutations/optimistic-updates/).
+  `ActionOptions` deliberately omits `optimisticUpdate`. The Convex client applies an optimistic update to a mutation
+  that it sends itself. A mutation that an action calls with `ctx.runMutation` runs on the server, where the client
+  cannot reach it. For optimistic feedback, call a mutation from the client with an `optimisticUpdate`. Have that
+  mutation write the change and schedule the action with `ctx.scheduler.runAfter(0, …)`. You can also render a pending
+  state from the action's `isLoading()`. See [Optimistic updates](/mutations/optimistic-updates/).
 </Aside>
 
 ## Result
 
-`ActionResult<Action>` is the mutation surface with `run()` in place of
+`ActionResult<Action>` has the same members as the mutation result, with `run()` in place of
 `mutate()`:
 
 | Name        | Type                                                                  | Description                                                                       |
@@ -63,31 +62,31 @@ from an injection context or pass an explicit `injectRef`.
 
 ## Same callable contract as mutations
 
-`run()` and `mutate()` are the same function under two names — both come from
-one shared implementation. Everything documented in
+`run()` and `mutate()` come from one shared implementation, so they are the same function under
+two names. Everything documented in
 [the callable contract](/mutations/inject-mutation/#the-callable-contract)
 applies unchanged:
 
 - `run()` clears `data` and `error` and sets `isLoading` synchronously, before
   awaiting.
-- Only the latest call writes state or fires callbacks; a superseded call still
-  settles its own promise silently.
-- `run()` always rejects on failure even though the error is also mirrored into
+- Only the latest call writes state or fires callbacks. A superseded call still
+  settles its own promise, silently.
+- `run()` always rejects on failure, even though it also mirrors the error into
   `error()`.
 - Non-`Error` throws are normalized to `new Error(String(err))`, and that one
   instance is both stored and thrown.
 - `reset()` orphans in-flight calls.
-- After the owning scope is destroyed, calls still hit the network but touch no
+- After the owning scope is destroyed, calls still reach the network but touch no
   signals and fire no callbacks.
 
 <Aside type="caution" title="Actions fail during server-side rendering">
-  On the server the underlying `ConvexClient` is created disabled, so `run()` rejects with `Error: ConvexClient is
-  disabled` and `status()` becomes `'error'`. Actions have side effects and must not run twice, so trigger them from
+  On the server, the underlying `ConvexClient` is created disabled. `run()` therefore rejects with `Error: ConvexClient
+  is disabled` and `status()` becomes `'error'`. Actions have side effects and must not run twice, so trigger them from
   user interaction or a browser-only lifecycle, never during SSR. Queries are the only Convex functions the library
   resolves on the server.
 </Aside>
 
 ## Related
 
-- [injectMutation](/mutations/inject-mutation/) — database writes, optimistic
+- [injectMutation](/mutations/inject-mutation/) covers database writes, optimistic
   updates, and the full callable contract.

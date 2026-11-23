@@ -9,8 +9,12 @@ import { Aside, Code } from '@astrojs/starlight/components';
 
 import errorHandling from '../../../examples/concepts-error-handling.ts?raw';
 
-Query, pagination, mutation, and action helpers expose failures as an `error: Signal<Error | undefined>` and move `status()` to `'error'` (`injectQueries()` does the same per key, in `errors()` and `statuses()`), with one exception: a failed page of [`injectPaginatedQuery()` in the browser](/queries/pagination/#in-the-browser-a-failed-page-query-is-not-reported) is not reported. Imperative helpers do that **and** reject their promise, so you can handle a failure
-declaratively in the template, imperatively at the call site, or both.
+Query, pagination, mutation, and action helpers expose failures as an `error: Signal<Error | undefined>` and move
+`status()` to `'error'`. `injectQueries()` does the same per key, in `errors()` and `statuses()`. There is one
+exception: a failed page of
+[`injectPaginatedQuery()` in the browser](/queries/pagination/#in-the-browser-a-failed-page-query-is-not-reported) is
+not reported. Imperative helpers update the signals **and** reject their promise. You can handle a failure declaratively in the
+template, imperatively at the call site, or both.
 
 ## Queries
 
@@ -22,7 +26,7 @@ readonly todos = injectQuery(api.todos.list, () => ({ count: 20 }), {
 });
 ```
 
-| Surface    | Behavior on failure                                                 |
+| Channel    | Behavior on failure                                                 |
 | ---------- | ------------------------------------------------------------------- |
 | `error()`  | Holds the `Error`. Cleared when a later result succeeds.            |
 | `status()` | `'error'`.                                                          |
@@ -30,9 +34,9 @@ readonly todos = injectQuery(api.todos.list, () => ({ count: 20 }), {
 | `onError`  | Called with the `Error`.                                            |
 
 <Aside type="caution">
-  One exception to preserving `data()`: if the query was showing `placeholderData`, that placeholder is cleared on error
-  and `isPlaceholderData()` goes false. Invented data next to an error message would be misleading, so it is removed.
-  Real values — live, warm-cache, or server-transferred — are kept.
+  One exception to preserving `data()`: if the query was showing `placeholderData`, the helper clears that placeholder
+  on error and `isPlaceholderData()` goes false. Invented data next to an error message would mislead the user. The
+  helper keeps real values, whether they are live, from the warm cache, or transferred from the server.
 </Aside>
 
 ## Mutations and actions
@@ -51,13 +55,13 @@ async complete(id: TodoId) {
 Because the promise rejects, an unhandled call produces an unhandled rejection. Choose a channel
 deliberately:
 
-- **Reactive only** — render `error()` in the template and swallow the rejection at the call site
-  with `try`/`catch`, or `void promise.catch(() => {})`.
-- **Imperative only** — `catch` and handle it, ignoring the signal.
-- **Both** — the common case: `catch` for control flow (stay on the form, focus a field) and
-  `error()` for display.
+- **Reactive only.** Render `error()` in the template. Swallow the rejection at the call site with
+  `try`/`catch` or `void promise.catch(() => {})`.
+- **Imperative only.** `catch` the rejection and handle it. Ignore the signal.
+- **Both.** This is the common case. Use `catch` for control flow, such as staying on the form or
+  focusing a field. Use `error()` for display.
 
-| Surface     | Behavior on failure                                   |
+| Channel     | Behavior on failure                                   |
 | ----------- | ----------------------------------------------------- |
 | `error()`   | Holds the `Error`.                                    |
 | `status()`  | `'error'`.                                            |
@@ -65,13 +69,13 @@ deliberately:
 | `onError`   | Called with the `Error`, before the promise rejects.  |
 | the promise | Rejects with the same `Error` instance.               |
 
-`reset()` clears `data`, `error`, and returns the status to `'idle'` — useful after navigating away
+`reset()` clears `data` and `error`, and returns the status to `'idle'`. Call it after navigating away
 from a failed form.
 
 <Aside type="tip">
-  Only the **latest** invocation writes state. If a call is superseded by a newer one, or by `reset()`, or the owning
-  scope is destroyed, its rejection still propagates to its own `await` but no longer touches `error()` and no longer
-  fires `onError`. See [Reactivity](/concepts/reactivity/#stale-asynchronous-work-is-discarded).
+  Only the **latest** invocation writes state. A call can be superseded by a newer call or by `reset()`, or its owning
+  scope can be destroyed. Its rejection then still propagates to its own `await`, but it no longer touches `error()` and
+  no longer fires `onError`. See [Reactivity](/concepts/reactivity/#stale-asynchronous-work-is-discarded).
 </Aside>
 
 ## Non-`Error` throws are normalized
@@ -83,14 +87,14 @@ touches your code:
 const errorObj = err instanceof Error ? err : new Error(String(err));
 ```
 
-So `error()` is always an `Error` (never a string, `null`, or a bare object), `onError` always
+`error()` is therefore always an `Error`, never a string, `null`, or a bare object. `onError` always
 receives an `Error`, and the promise always rejects with an `Error`. A thrown `'boom'` becomes
-`new Error('boom')`; the original value survives only as the message text.
+`new Error('boom')`. The original value survives only as the message text.
 
 ## Narrowing with `ConvexError`
 
-Convex distinguishes an _application_ error — thrown deliberately by your function with
-`new ConvexError(payload)` — from a transport or unexpected error. `ConvexError` extends `Error` and
+Convex distinguishes an _application_ error from a transport or unexpected error. Your function
+throws an application error deliberately with `new ConvexError(payload)`. `ConvexError` extends `Error` and
 carries the payload on `.data`.
 
 `convex-angular` re-exports `ConvexError` so you can narrow helper errors without reaching into
@@ -118,9 +122,9 @@ export const complete = mutation({
 
 <Code code={errorHandling} lang="ts" title="todo-errors.component.ts" />
 
-`instanceof ConvexError` is the only reliable narrowing — do not parse `error.message`. An error that
+`instanceof ConvexError` is the only reliable narrowing. Do not parse `error.message`. An error that
 is _not_ a `ConvexError` is a transport failure, an argument-validation failure, or an uncaught
-exception in your function, and should generally be reported rather than shown verbatim to the user.
+exception in your function. In most cases, report such an error rather than show it verbatim to the user.
 
 ## Errors thrown by your callbacks
 
@@ -131,5 +135,5 @@ update. Handle failures inside the callback if you need to react to them.
 
 ## Related
 
-- [Status and state](/concepts/status-and-state/) — how `'error'` is derived and what it hides.
-- [Reactivity](/concepts/reactivity/) — generation and version guarding of stale failures.
+- [Status and state](/concepts/status-and-state/) explains how `'error'` is derived and what it hides.
+- [Reactivity](/concepts/reactivity/) explains how generation and version guards discard stale failures.

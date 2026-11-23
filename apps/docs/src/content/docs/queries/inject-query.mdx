@@ -10,8 +10,8 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import injectQueryExample from '../../../examples/queries-inject-query.ts?raw';
 
 `injectQuery()` opens a live subscription to one Convex query and exposes its state as
-readonly signals. The subscription is reactive: every signal read inside the argument
-function is tracked, and the query resubscribes when those arguments change.
+readonly signals. The subscription is reactive. The helper tracks every signal that the argument
+function reads, and the query resubscribes when those arguments change.
 
 ## Signature
 
@@ -23,10 +23,10 @@ function injectQuery<Query extends QueryReference>(
 ): QueryResult<Query>;
 ```
 
-`QueryReference` is `FunctionReference<'query'>` — any query from your generated `api`.
+`QueryReference` is `FunctionReference<'query'>`, which matches any query from your generated `api`.
 
-Call it in an injection context (a component field initializer, a service constructor, or
-inside `runInInjectionContext`). To create it elsewhere, pass an
+Call `injectQuery()` in an injection context, such as a component field initializer, a service
+constructor, or code inside `runInInjectionContext`. To create the query elsewhere, pass an
 [`injectRef`](#queryoptions).
 
 <Code code={injectQueryExample} lang="ts" title="todo-list.component.ts" />
@@ -43,39 +43,39 @@ inside `runInInjectionContext`). To create it elsewhere, pass an
 ### When `onSuccess` fires
 
 `onSuccess` is a subscription callback, not a "data became available" callback. It runs when
-the Convex client emits a value to the helper's listener (or the SSR one-shot fetch resolves).
+the Convex client emits a value to the helper's listener, or when the SSR one-shot fetch resolves.
 
-- **A warm client-cache hit fires it one tick later.** `data()` is set immediately and
+- **A warm client-cache hit fires it one tick later.** The helper sets `data()` immediately, and
   `status()` stays `'pending'` for one macrotask. Then the Convex client replays the cached
-  value to the new listener locally (no server round-trip, so no wait for the WebSocket). That
-  replay fires `onSuccess` and moves the query to `'success'`. Later server updates fire it
-  again, as usual.
+  value to the new listener locally. The replay needs no server round trip, so it does not wait
+  for the WebSocket. That replay fires `onSuccess` and moves the query to `'success'`. Later
+  server updates fire it again, as usual.
 
 It does **not** run for data that only seeds the pending state:
 
-- data transferred from a server render during hydration (it is not in the client's local
-  cache, so the first live emission after the WebSocket syncs fires `onSuccess`),
+- Data transferred from a server render during hydration. That data is not in the client's local
+  cache, so the first live emission after the WebSocket syncs fires `onSuccess`.
 - `placeholderData`.
 
-In both of those cases the value lands in `data()` immediately.
+In both cases the value goes into `data()` immediately.
 
 ## `QueryResult`
 
-| Name                | Type                                             | Description                                                                                                       |
-| ------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `data`              | `Signal<FunctionReturnType<Query> \| undefined>` | Latest value. `undefined` until something is available; `undefined` while skipped. Preserved across resubscribes. |
-| `error`             | `Signal<Error \| undefined>`                     | Latest subscription error, cleared on the next successful emission.                                               |
-| `isLoading`         | `Signal<boolean>`                                | True while waiting for a result — initial load, args-change resubscribe, or `refetch()`.                          |
-| `isRefetching`      | `Signal<boolean>`                                | True while resubscribing with a previous real value still on screen.                                              |
-| `isPlaceholderData` | `Signal<boolean>`                                | True while `data()` holds `placeholderData` rather than a real value.                                             |
-| `isSkipped`         | `Signal<boolean>`                                | True when the argument function returned `skipToken`.                                                             |
-| `isSuccess`         | `Signal<boolean>`                                | True when a value has been received and the query is neither loading, skipped, nor errored.                       |
-| `status`            | `Signal<QueryStatus>`                            | `'pending' \| 'success' \| 'error' \| 'skipped'`.                                                                 |
-| `refetch`           | `() => void`                                     | Force a resubscribe.                                                                                              |
+| Name                | Type                                             | Description                                                                                                         |
+| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `data`              | `Signal<FunctionReturnType<Query> \| undefined>` | Latest value. `undefined` until a value is available, and `undefined` while skipped. Preserved across resubscribes. |
+| `error`             | `Signal<Error \| undefined>`                     | Latest subscription error, cleared on the next successful emission.                                                 |
+| `isLoading`         | `Signal<boolean>`                                | True while waiting for a result: initial load, args-change resubscribe, or `refetch()`.                             |
+| `isRefetching`      | `Signal<boolean>`                                | True while resubscribing with a previous real value still on screen.                                                |
+| `isPlaceholderData` | `Signal<boolean>`                                | True while `data()` holds `placeholderData` rather than a real value.                                               |
+| `isSkipped`         | `Signal<boolean>`                                | True when the argument function returned `skipToken`.                                                               |
+| `isSuccess`         | `Signal<boolean>`                                | True when a value has been received and the query is neither loading, skipped, nor errored.                         |
+| `status`            | `Signal<QueryStatus>`                            | `'pending' \| 'success' \| 'error' \| 'skipped'`.                                                                   |
+| `refetch`           | `() => void`                                     | Force a resubscribe.                                                                                                |
 
 ### Derivations
 
-Three of the signals are computed, so their exact semantics fall out of these formulas:
+Three of the signals are computed. These formulas define their exact semantics:
 
 ```ts
 isSuccess = !isLoading() && !isSkipped() && !error();
@@ -85,17 +85,18 @@ isRefetching = isLoading() && !isPlaceholderData() && data() !== undefined;
 status = isSkipped() ? 'skipped' : isLoading() ? 'pending' : error() ? 'error' : 'success';
 ```
 
-Two consequences are worth internalizing:
+The formulas have two consequences:
 
 - `status()` reports `'pending'` **before** it reports `'error'`. A resubscribe after a
   failure moves the status back to `'pending'` even though `error()` is still set.
 - Warm-cache and preserved values leave `status()` at `'pending'` while `data()` is already
-  populated. That combination is exactly what `isRefetching()` identifies — render a
-  refreshing affordance instead of a skeleton.
+  populated. `isRefetching()` identifies exactly that combination. Use it to render a refresh
+  indicator instead of a skeleton.
 
 <Aside type="tip">
-  Before the first change detection runs the subscription effect, the result is idle rather than loading: `data()`,
-  `error()` are `undefined` and `isLoading()`, `isSkipped()`, `isPlaceholderData()`, `isRefetching()` are all `false`.
+  Before the first change detection runs the subscription effect, the result is idle, not loading. `data()` and
+  `error()` are `undefined`, and `isLoading()`, `isSkipped()`, `isPlaceholderData()`, and `isRefetching()` are all
+  `false`.
 </Aside>
 
 ## Reactive arguments
@@ -103,53 +104,54 @@ Two consequences are worth internalizing:
 The argument function runs inside an effect. When it re-runs, the helper serializes the
 returned args and compares them against the current subscription's identity:
 
-- **Different args** — the old subscription is torn down and a new one opened.
-- **Identical serialized args** — the live subscription is kept. A signal change that does
-  not change the arguments never causes a resubscribe.
+- **Different args.** The helper tears down the old subscription and opens a new one.
+- **Identical serialized args.** The helper keeps the live subscription. A signal change that
+  does not change the arguments never causes a resubscribe.
 
-Stale work is guarded by a generation counter, so callbacks from a replaced subscription are
-ignored even if they arrive late.
+A generation counter guards against stale work. The helper ignores callbacks from a replaced
+subscription, even if they arrive late.
 
 ### `data` survives a resubscribe
 
-An args change does not blank the UI. On resubscribe the helper looks for something local to
+An args change does not clear the UI. On resubscribe, the helper looks for a local value to
 show, in this order:
 
-1. the Convex client's **warm cache** for the new args,
-2. data **transferred from the server render** (hydration only — this one reports success
-   immediately so the hydrated DOM matches the server HTML),
-3. the **previous real value**, left in place while the new subscription loads,
-4. otherwise `placeholderData`.
+1. The Convex client's **warm cache** for the new args.
+2. Data **transferred from the server render**. This source applies only during hydration, and
+   it reports success immediately so the hydrated DOM matches the server HTML.
+3. The **previous real value**, left in place while the new subscription loads.
+4. Otherwise, `placeholderData`.
 
-Only cases 1, 3, and 4 keep `status()` at `'pending'`. In cases 1 and 3 `isRefetching()` is
+Only cases 1, 3, and 4 keep `status()` at `'pending'`. In cases 1 and 3, `isRefetching()` is
 true.
 
 ## `refetch()`
 
-`refetch()` bumps an internal version counter, which changes the subscription identity and
-forces a teardown/resubscribe even when the arguments serialize identically. It is the escape
-hatch for the args-dedup behavior above.
+`refetch()` bumps an internal version counter. The new counter value changes the subscription
+identity, so the helper tears down the subscription and resubscribes even when the arguments
+serialize identically. Use `refetch()` to bypass the args dedup described above.
 
 For a query that already has data, a refetch plays out in this order:
 
-1. Immediately: `isLoading()` goes `true`, `status()` returns to `'pending'`, `isRefetching()` becomes `true`, and
-   `data()` stays put.
-2. On the next macrotask: the Convex client replays the previous result, a value or an error, to the new subscription
-   before the server has answered, so `isLoading()` goes back to `false` with the old value or the old error.
-3. When it arrives: the server's fresh result.
+1. Immediately, `isLoading()` goes `true`, `status()` returns to `'pending'`, `isRefetching()` becomes `true`, and
+   `data()` keeps its value.
+2. On the next macrotask, the Convex client replays the previous result to the new subscription before the server has
+   answered. That result can be a value or an error. `isLoading()` goes back to `false` with the old value or the old
+   error.
+3. Finally, the server's fresh result arrives.
 
 <Aside type="caution">
-  Convex subscriptions are already live, so `refetch()` is not a polling primitive. If another subscriber holds the same
-  query and arguments (another component, a prewarm, or a route resolver's keep-warm window), the client sends nothing
-  to the server, and `refetch()` cannot force the query to run again.
+  Convex subscriptions are already live, so `refetch()` is not a polling mechanism. Another subscriber can hold the same
+  query and arguments, such as another component, a prewarm, or a route resolver's keep-warm window. In that case the
+  client sends nothing to the server, and `refetch()` cannot force the query to run again.
 </Aside>
 
 ## Errors
 
-`error()` holds the thrown `Error`. Real data is **preserved** alongside it so the UI does
-not blank out; placeholder data is cleared instead (see
-[Placeholder data](/queries/placeholder-data/)). Application errors thrown by your Convex
-function with `ConvexError` carry a typed payload:
+`error()` holds the thrown `Error`. The helper **preserves** real data next to the error, so the
+UI does not go blank. It clears placeholder data instead, as
+[Placeholder data](/queries/placeholder-data/) describes. An application error that your Convex
+function throws with `ConvexError` carries a typed payload:
 
 ```ts
 if (todos.error() instanceof ConvexError) {

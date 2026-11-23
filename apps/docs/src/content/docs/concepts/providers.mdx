@@ -7,9 +7,9 @@ sidebar:
 
 import { Aside } from '@astrojs/starlight/components';
 
-`provideConvex()` is the single entry point that makes every other helper in the library work. It
-returns `EnvironmentProviders`, so it belongs in an `ApplicationConfig['providers']` array or a
-route's `providers` array — not in a component's `providers`.
+Every other helper in the library depends on `provideConvex()`. It returns `EnvironmentProviders`,
+so it belongs in an `ApplicationConfig['providers']` array or a route's `providers` array. It does
+not belong in a component's `providers`.
 
 ## Signature
 
@@ -38,15 +38,15 @@ export const appConfig: ApplicationConfig = {
 
 `ConvexSsrOptions` has three fields:
 
-| Name                           | Type                                                                        | Default | Description                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fetchOnServer`                | `boolean`                                                                   | `true`  | Fetch query results over HTTP during the server render and transfer them to the browser through `TransferState`.                                                                                                                                                                                                                                                         |
-| `authToken`                    | `() => string \| null \| undefined \| Promise<string \| null \| undefined>` | —       | Factory producing a JWT for authenticated server-side fetches, resolved once per server render. Returning `null`/`undefined` fetches unauthenticated.                                                                                                                                                                                                                    |
-| `transferAuthenticatedResults` | `boolean`                                                                   | `true`  | Whether authenticated results are serialized into the `TransferState` payload. The server-rendered markup contains them either way, so such responses **must** be served `Cache-Control: private` (or `no-store`). `false` only keeps them out of the payload and lets the hydrated client re-fetch live; it has no effect without an `authToken` that resolves a token. |
+| Name                           | Type                                                                        | Default | Description                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetchOnServer`                | `boolean`                                                                   | `true`  | Fetch query results over HTTP during the server render and transfer them to the browser through `TransferState`.                                                                                                                                                                                                                                                            |
+| `authToken`                    | `() => string \| null \| undefined \| Promise<string \| null \| undefined>` | —       | Factory producing a JWT for authenticated server-side fetches, resolved once per server render. Returning `null` or `undefined` fetches unauthenticated.                                                                                                                                                                                                                    |
+| `transferAuthenticatedResults` | `boolean`                                                                   | `true`  | Whether authenticated results are serialized into the `TransferState` payload. The server-rendered markup contains them either way, so such responses **must** be served with `Cache-Control: private` or `no-store`. `false` only keeps them out of the payload and lets the hydrated client re-fetch live. It has no effect without an `authToken` that resolves a token. |
 
 ### Inherited from `ConvexClientOptions`
 
-These are passed straight through to the `ConvexClient` constructor. `logger` and `skipConvexDeploymentUrlCheck` also apply to the `ConvexHttpClient` used for server-side rendering. The most useful ones:
+`provideConvex()` passes these options straight through to the `ConvexClient` constructor. `logger` and `skipConvexDeploymentUrlCheck` also apply to the `ConvexHttpClient` used for server-side rendering. The table lists the most useful ones.
 
 | Name                            | Type                        | Default            | Description                                                                                        |
 | ------------------------------- | --------------------------- | ------------------ | -------------------------------------------------------------------------------------------------- |
@@ -64,8 +64,8 @@ These are passed straight through to the `ConvexClient` constructor. `logger` an
 
 <Aside type="caution">
   Do not set `disabled` yourself for server-side rendering. On the server platform `provideConvex()` already constructs
-  the client with `disabled: true`, because no WebSocket should be opened during a render — server-side data is fetched
-  over HTTP by the query loader instead.
+  the client with `disabled: true`, because no WebSocket should be opened during a render. The query loader fetches
+  server-side data over HTTP instead.
 </Aside>
 
 ## What it registers
@@ -83,12 +83,12 @@ A single call provides all of the following into the injector:
 | `ConvexHydrationState`          | Browser-side reader for results transferred from the server render.                |
 | An environment initializer      | Forces the guard to run eagerly during injector initialization.                    |
 
-The SSR services are inert until injected. The client is closed automatically when the owning
-injector is destroyed — `provideConvex()` registers `client.close()` on that injector's `DestroyRef`.
+The SSR services do nothing until something injects them. The client closes automatically when the owning
+injector is destroyed, because `provideConvex()` registers `client.close()` on that injector's `DestroyRef`.
 
 ## Placement rules
 
-Two rules are enforced, and both throw.
+`provideConvex()` enforces two rules, and both throw.
 
 ### Once per injector
 
@@ -101,13 +101,13 @@ Registering it in a child injector when a parent injector already registered it 
 ### When validation runs
 
 Validation is eager, not lazy. `provideConvex()` includes a `provideEnvironmentInitializer()` that
-injects the guard, so the check runs while the injector initializes — at application bootstrap for
-root registration, and at `createEnvironmentInjector()` time for a child injector such as a lazily
-created route injector. You get the error at startup or at navigation, not on the first
+injects the guard, so the check runs while the injector initializes. For root registration, that is
+application bootstrap. For a child injector, such as a lazily created route injector, that is
+`createEnvironmentInjector()` time. You get the error at startup or at navigation, not on the first
 `injectQuery()` call. The `CONVEX` provider also depends on the guard, so an invalid setup can never
-produce a client even if the initializer is bypassed.
+produce a client even if something bypasses the initializer.
 
-## Root registration, or route-scoped — pick one
+## Pick root registration or route-scoped registration
 
 <Aside type="tip">
   **Recommended default: register once at the application root**, in `app.config.ts`. One client, one WebSocket, one
@@ -115,8 +115,8 @@ produce a client even if the initializer is bypassed.
 </Aside>
 
 The nesting guard checks whether a **parent** injector already registered `provideConvex()`. It does
-not require the root injector specifically. That means a route-scoped registration is legal and
-works — provided the root does **not** register it:
+not require the root injector specifically. A route-scoped registration is therefore legal and
+works, provided the root does **not** register it:
 
 ```typescript title="examples.routes.ts"
 import { Route } from '@angular/router';
@@ -137,9 +137,12 @@ export const EXAMPLE_ROUTES: Route[] = [
 ];
 ```
 
-This is a deliberate alternative for an application where Convex is confined to one lazily loaded
-section: the client is not constructed — and no WebSocket is opened — until a user navigates into
-that route. It is closed when the route injector is destroyed — which, as of Angular 22.2, the router does only if the application opts in with `withAutoCleanupInjectors()` (together with a `RouteReuseStrategy` whose `shouldDestroyInjector` returns `true` for that route). Without it the injector, the client, and its WebSocket stay alive after the user leaves the route.
+Route-scoped registration is a deliberate alternative for an application where Convex is confined to
+one lazily loaded section. The library does not construct the client or open a WebSocket until a user
+navigates into that route. The client closes when the route injector is destroyed. As of Angular 22.2,
+the router destroys that injector only if the application opts in with `withAutoCleanupInjectors()`
+and a `RouteReuseStrategy` whose `shouldDestroyInjector` returns `true` for that route. Without that
+opt-in, the injector, the client, and its WebSocket stay alive after the user leaves the route.
 
 <Aside type="danger">
   The two placements are mutually exclusive. If the root registers `provideConvex()` and a route registers it too,
@@ -147,15 +150,18 @@ that route. It is closed when the route injector is destroyed — which, as of A
   placement for the whole application.
 </Aside>
 
-Route-scoped registration also has consequences worth accepting on purpose:
+Accept these consequences of route-scoped registration on purpose:
 
 - Helpers used **outside** that route subtree have no `CONVEX` token and throw the
   `Could not find CONVEX` error from `injectConvex()`.
-- Leaving the route does not close the client by default: Angular keeps route injectors alive unless the app opts into `withAutoCleanupInjectors()` and `shouldDestroyInjector` returns `true`. Only then does leaving the route destroy the injector, close the client, and discard the local query cache, so that re-entering opens a fresh WebSocket and re-fetches; otherwise re-entering reuses the same client and cache.
-- Two sibling route subtrees each registering `provideConvex()` are legal (neither is the other's
-  parent) but produce two independent clients with two WebSockets and no shared cache.
+- Leaving the route does not close the client by default. Angular keeps route injectors alive unless the app opts
+  into `withAutoCleanupInjectors()` and `shouldDestroyInjector` returns `true`. Only then does leaving the route
+  destroy the injector, close the client, and discard the local query cache. Re-entering then opens a fresh WebSocket
+  and re-fetches. Otherwise, re-entering reuses the same client and cache.
+- Two sibling route subtrees can each register `provideConvex()`, because neither is the other's
+  parent. They produce two independent clients with two WebSockets and no shared cache.
 
 ## Related
 
-- [Injection context](/concepts/injection-context/) — where the helpers themselves may be called.
-- [Installation](/start/installation/) — package setup and entry points.
+- [Injection context](/concepts/injection-context/) explains where the helpers themselves may be called.
+- [Installation](/start/installation/) covers package setup and entry points.

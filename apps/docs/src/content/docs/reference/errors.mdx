@@ -9,9 +9,9 @@ This page catalogues the errors the library itself raises. Each entry quotes the
 message exactly as it appears at runtime, so you can search this page for the
 text in your console.
 
-Errors that originate in your Convex backend functions are a different category:
-they surface through the reactive `error()` Signals rather than being thrown by
-the library, and are covered in [error handling](/concepts/error-handling/).
+Errors from your Convex backend functions are a different category. They appear
+on the reactive `error()` Signals, and the library does not throw them. See
+[error handling](/concepts/error-handling/).
 
 ## Setup and placement errors
 
@@ -21,23 +21,23 @@ the library, and are covered in [error handling](/concepts/error-handling/).
 injectQuery() must be called from an injection context (for example, a component or service field initializer or constructor), or be given an explicit injector via the `injectRef` option to create it later from plain code.
 ```
 
-The message is templated with the name of the helper you called, so the leading
-identifier varies: `injectConvex()`, `injectQuery()`, `injectQueries()`,
+The message starts with the name of the helper you called, so the leading
+identifier varies. `injectConvex()`, `injectQuery()`, `injectQueries()`,
 `injectPaginatedQuery()`, `injectPrewarmQuery()`, `injectMutation()`,
 `injectAction()`, `injectConvexConnectionState()`, `injectAuth()`, and
-`injectBetterAuth()` each produce their own version of it. The rest of the sentence is identical.
+`injectBetterAuth()` each produce their own version. The rest of the sentence is identical.
 
 **When it happens.** Every `inject*` helper needs an Angular injector to resolve
 the Convex client, register a `DestroyRef` cleanup, and create effects. Angular
-only makes an ambient injection context available during field initialization
-and inside constructors. Calling a helper from a method, an event handler, a
-route callback, an RxJS operator, a `setTimeout`, or module top-level code
-leaves no ambient context, and the helper reports it instead of failing with
+makes an ambient injection context available only during field initialization
+and inside constructors. A helper called from a method, an event handler, a
+route callback, an RxJS operator, a `setTimeout`, or module top-level code has
+no ambient context. The helper reports that case itself instead of failing with
 Angular's generic `assertInInjectionContext` message.
 
-**How to fix.** Either move the call into a field initializer or constructor, or
-keep it where it is and pass an explicit `EnvironmentInjector` through the
-`injectRef` option — that injector then owns the helper's lifecycle. See
+**How to fix.** Move the call into a field initializer or constructor. You can
+also keep it where it is and pass an explicit `EnvironmentInjector` through the
+`injectRef` option. That injector then owns the helper's lifecycle. See
 [injection context](/concepts/injection-context/) for both patterns.
 
 ### Could not find `CONVEX`
@@ -46,20 +46,20 @@ keep it where it is and pass an explicit `EnvironmentInjector` through the
 Could not find `CONVEX`. Make sure to call `provideConvex(...)` once in your root application providers (for example, in `app.config.ts`).
 ```
 
-**When it happens.** `injectConvex()` — which every query, mutation, action,
-pagination and prewarm helper, `convexQueryResolver()`, and the auth state that
-`provideConvexAuth()` builds (also through `provideClerkAuth()`, `provideAuth0Auth()`
-and `provideBetterAuth()`) call internally — looked up the `CONVEX` token optionally
-and found nothing. The library injects optionally on purpose so it can raise this
+**When it happens.** `injectConvex()` looked up the `CONVEX` token optionally and
+found nothing. Every query, mutation, action, pagination, and prewarm helper calls
+`injectConvex()` internally. So do `convexQueryResolver()` and the auth state that
+`provideConvexAuth()` builds, including through `provideClerkAuth()`,
+`provideAuth0Auth()`, and `provideBetterAuth()`. The library injects optionally on purpose so it can raise this
 focused setup error rather than Angular's generic `NullInjectorError`. The usual
 causes are a missing `provideConvex(...)` call, a helper resolved from an injector
 that is not a descendant of the one holding the providers, or a test bed configured
-without a Convex provider. With an auth provider registered, it surfaces during
+without a Convex provider. With an auth provider registered, the error surfaces during
 injector initialization, because `provideConvexAuth()` creates the auth state eagerly.
 
 **How to fix.** Add `provideConvex(convexUrl)` to your application's root
 providers, as described in [providers](/concepts/providers/). In unit tests,
-register `provideConvexTesting()` from `convex-angular/testing` instead — see
+register `provideConvexTesting()` from `convex-angular/testing` instead. See
 [testing overview](/testing/overview/).
 
 ### `provideConvex(...)` registered more than once in the same injector
@@ -70,14 +70,14 @@ register `provideConvexTesting()` from `convex-angular/testing` instead — see
 
 **When it happens.** `provideConvex(...)` registers an internal multi-token
 marker, and a guard counts the markers visible in the current injector. Two or
-more entries mean the same providers array contains `provideConvex(...)` twice —
-typically because a shared "core providers" helper already includes it and the
+more entries mean the same providers array contains `provideConvex(...)` twice.
+Usually a shared "core providers" helper already includes it, and the
 application config adds it again. The guard runs from an environment
 initializer, so it fires while the injector is being created, before any client
 is constructed.
 
-**How to fix.** Remove the duplicate so exactly one `provideConvex(...)` call
-survives in the root providers array.
+**How to fix.** Remove the duplicate so the root providers array has exactly one
+`provideConvex(...)` call.
 
 ### `provideConvex(...)` configured outside the root injector
 
@@ -87,7 +87,7 @@ survives in the root providers array.
 
 **When it happens.** The same guard also looks up the registration marker with
 `skipSelf`. Finding one in a parent injector means Convex was already configured
-higher up and this is a nested registration — for example `provideConvex(...)`
+higher up, so this registration is nested. Examples are `provideConvex(...)`
 placed in a lazy route's `providers`, a child environment injector, or a
 component-level `providers` array. A second client in a child scope would open
 its own WebSocket and keep a separate query cache, so the library refuses it.
@@ -103,19 +103,18 @@ Could not find `CONVEX_AUTH`. Bind an auth provider to `CONVEX_AUTH` alongside `
 
 **When it happens.** `provideConvexAuth()` was registered, but no
 `ConvexAuthProvider` implementation is bound to the `CONVEX_AUTH` token in the
-same injector tree. This surfaces during injector initialization, because
+same injector tree. The error surfaces during injector initialization, because
 `provideConvexAuth()` eagerly creates the auth state.
 
 **How to fix.** Bind your provider implementation to `CONVEX_AUTH` next to
-`provideConvexAuth()` — as `{ provide: CONVEX_AUTH, useExisting: MyAuthService }` — or
-replace the pair with `provideConvexAuthFromExisting(MyAuthService)`, which registers
-both. Do not use `provideConvexAuthFromExisting()` _and_ `provideConvexAuth()` together.
+`provideConvexAuth()`, as `{ provide: CONVEX_AUTH, useExisting: MyAuthService }`. You
+can also replace the pair with `provideConvexAuthFromExisting(MyAuthService)`, which
+registers both. Do not use `provideConvexAuthFromExisting()` _and_ `provideConvexAuth()` together.
 See [custom auth provider](/auth/custom-provider/).
 
-Note that `provideClerkAuth()`, `provideAuth0Auth()`, and `provideBetterAuth()`
-already register a `CONVEX_AUTH` provider _and_ call `provideConvexAuth()`
-internally. If you are using one of them, do not call `provideConvexAuth()`
-yourself — see [Clerk](/auth/clerk/), [Auth0](/auth/auth0/), and [Better
+`provideClerkAuth()`, `provideAuth0Auth()`, and `provideBetterAuth()` already
+register a `CONVEX_AUTH` provider _and_ call `provideConvexAuth()` internally. If
+you use one of them, do not call `provideConvexAuth()` yourself. See [Clerk](/auth/clerk/), [Auth0](/auth/auth0/), and [Better
 Auth](/auth/better-auth/).
 
 ### `provideConvexAuth()` registered more than once in the same injector
@@ -127,9 +126,9 @@ Auth](/auth/better-auth/).
 **When it happens.** The auth providers use the same duplicate-registration guard
 as `provideConvex(...)`. The most common cause is calling `provideConvexAuth()`
 manually _in addition to_ `provideClerkAuth()`, `provideAuth0Auth()`, or
-`provideBetterAuth()` — each of those already includes it.
+`provideBetterAuth()`. Each of those already includes it.
 
-**How to fix.** Keep exactly one registration. When using an integration helper,
+**How to fix.** Keep exactly one registration. If you use an integration helper,
 remove the standalone `provideConvexAuth()` call.
 
 ### `provideConvexAuth()` configured outside the root injector
@@ -138,9 +137,9 @@ remove the standalone `provideConvexAuth()` call.
 `provideConvexAuth()` must be configured only in your root application providers (for example, in `app.config.ts`). Remove nested or route-level registrations.
 ```
 
-**When it happens.** The auth registration marker was found in a parent injector,
-meaning auth is already configured higher up and this is a nested or route-level
-registration. A second auth state in a child scope would race the root one for
+**When it happens.** The guard found the auth registration marker in a parent
+injector. Auth is already configured higher up, so this registration is nested or
+route-level. A second auth state in a child scope would race the root one for
 control of the client's token.
 
 **How to fix.** Move the auth providers to the root providers array and remove
@@ -152,14 +151,14 @@ the nested registration.
 Could not find Convex auth state. Make sure to call `provideConvexAuth()`, `provideClerkAuth()`, `provideAuth0Auth()`, `provideBetterAuth()` (from `convex-angular/better-auth`), or `provideConvexAuthFromExisting()` in your application providers.
 ```
 
-**When it happens.** `injectAuth()` ran but no auth state was registered.
-Everything that depends on auth hits this: the `*cvaAuthenticated`,
+**When it happens.** `injectAuth()` ran, but no auth state was registered.
+Everything that depends on auth hits this error. The `*cvaAuthenticated`,
 `*cvaUnauthenticated`, `*cvaAuthLoading`, and `*cvaAuthRefreshing` directives all
-call `injectAuth()` in their constructor, and `convexAuthGuard`,
-`convexUnauthGuard`, and guards built with `createConvexAuthGuard()` call it on
-every evaluation. So an unconfigured app typically sees this the first time a
-guarded route is navigated to or a template using an auth directive renders,
-rather than at startup.
+call `injectAuth()` in their constructor. `convexAuthGuard`, `convexUnauthGuard`,
+and guards built with `createConvexAuthGuard()` call it on every evaluation. An
+unconfigured app therefore usually sees this error on the first navigation to a
+guarded route or the first render of a template that uses an auth directive, not
+at startup.
 
 **How to fix.** Register one of the auth provider functions in your root
 providers. See [auth overview](/auth/overview/), [auth
@@ -174,13 +173,13 @@ Could not find BetterAuthService. Call provideBetterAuth(...) in your providers,
 **When it happens.** `injectBetterAuth()` resolved `BetterAuthService` and
 found nothing. Either `provideBetterAuth(...)` was never registered, or it was
 registered in an injector that is not an ancestor of the one the call resolved
-from, including the injector passed as `injectRef`. A call from plain code with
+from. That injector can be the one passed as `injectRef`. A call from plain code with
 no injector and no `injectRef` instead produces the standard
 `injectBetterAuth() must be called from an injection context …` error described
 above.
 
 **How to fix.** Register `provideBetterAuth(() => authClient)` in your root
-providers. When calling from outside an injection context, pass an explicit
+providers. To call it from outside an injection context, pass an explicit
 injector: `injectBetterAuth({ injectRef })`. See [Better
 Auth](/auth/better-auth/) and [injection
 context](/concepts/injection-context/).
@@ -196,15 +195,16 @@ context](/concepts/injection-context/).
 **When it happens.** `injectPaginatedQuery()` is built on the Convex client's
 `onPaginatedUpdate_experimental` method. Before subscribing, the helper checks
 that the method exists on the injected client and throws when it does not. In
-practice this means the `convex` package is older than the release that
-introduced the experimental paginated subscription API, or the `CONVEX` token has
-been overridden with a stand-in that does not implement the method.
+practice, the method is missing for one of two reasons. Either the `convex`
+package is older than the release that introduced the experimental paginated
+subscription API, or the `CONVEX` token was overridden with a stand-in that does
+not implement the method.
 
 **How to fix.** Upgrade the `convex` dependency to a version that exposes
 `onPaginatedUpdate_experimental`. If you replaced the client for testing, use
-`MockConvexClient` from `convex-angular/testing`, which implements the method —
-see [MockConvexClient](/testing/mock-convex-client/). Non-paginated helpers
-(`injectQuery()`, `injectQueries()`) are unaffected. See
+`MockConvexClient` from `convex-angular/testing`, which implements the method.
+See [MockConvexClient](/testing/mock-convex-client/). The non-paginated helpers,
+`injectQuery()` and `injectQueries()`, are unaffected. See
 [pagination](/queries/pagination/) for the helper's full contract.
 
 ### ConvexClient is disabled
@@ -213,22 +213,24 @@ see [MockConvexClient](/testing/mock-convex-client/). Non-paginated helpers
 ConvexClient is disabled
 ```
 
-**When it happens.** The Convex client is disabled. In an application that means a server render:
-`provideConvex(...)` constructs the real `ConvexClient` with `disabled: true` on the server, so no
-WebSocket is opened (see [Server-side rendering](/ssr/overview/)). There, `convex.mutation()`,
-`convex.action()`, and `convex.query()` return a promise that rejects with this error — so do
-`injectMutation().mutate()` and `injectAction().run()`, which also put it on their `error()` — and
-the `convex.client` getter and `convex.connectionState()` throw it synchronously. In a test,
-`MockConvexClient` constructed with `{ disabled: true }` mirrors that state: its `mutation()`,
-`action()`, and `query()` reject, and its `client` getter and `connectionState()` throw.
+**When it happens.** The Convex client is disabled. In an application, that means a server render.
+On the server, `provideConvex(...)` constructs the real `ConvexClient` with `disabled: true`, so the
+client opens no WebSocket. See [Server-side rendering](/ssr/overview/). During the server render,
+`convex.mutation()`, `convex.action()`, and `convex.query()` return a promise that rejects with this
+error. `injectMutation().mutate()` and `injectAction().run()` reject the same way and also put the
+error on their `error()`. The `convex.client` getter and `convex.connectionState()` throw the error
+synchronously. In a test, a `MockConvexClient` constructed with `{ disabled: true }` mirrors that
+state. Its `mutation()`, `action()`, and `query()` reject, and its `client` getter and
+`connectionState()` throw.
 
-**How to fix.** In application code, keep mutations, actions, and one-shot `convex.query()` calls in
-event handlers, or guard them with `isPlatformBrowser(inject(PLATFORM_ID))` or `convex.disabled`, so
-they never run during a server render. If you are testing the server-side-rendering path, the error
-is the behavior under test: assert that your code handles it, the way the library's own helpers do
-(`injectConvexConnectionState()` returns a static disconnected state, and `injectAuth()` skips token
-wiring, when the client is disabled). If you are not testing that path, construct the mock without
-options — `new MockConvexClient()` — so it behaves like a connected client. See
+**How to fix.** In application code, make sure mutations, actions, and one-shot `convex.query()`
+calls never run during a server render. Keep them in event handlers, or guard them with
+`isPlatformBrowser(inject(PLATFORM_ID))` or `convex.disabled`. If you are testing the
+server-side-rendering path, the error is the behavior under test. Assert that your code handles it,
+the way the library's own helpers do. When the client is disabled, `injectConvexConnectionState()`
+returns a static disconnected state, and `injectAuth()` skips token wiring. If you are not testing
+that path, construct the mock without options, as `new MockConvexClient()`, so it behaves like a
+connected client. See
 [MockConvexClient](/testing/mock-convex-client/) and [hydration
 semantics](/ssr/hydration-semantics/).
 
@@ -238,10 +240,11 @@ semantics](/ssr/hydration-semantics/).
 Expected client.setAuth() to have registered auth, but no registration was captured.
 ```
 
-**When it happens.** `MockConvexClient.requireLastAuthRegistration()` was called before anything had called
-`client.setAuth()` on the mock. The library installs a token fetcher only once auth sync has run for a provider that
-reports a signed-in user, so a test that has not signed the provider in (for example `provider.signIn()` on
-`MockConvexAuthProvider`) or has not created the component and flushed effects yet has nothing to drive.
+**When it happens.** A test called `MockConvexClient.requireLastAuthRegistration()` before anything had called
+`client.setAuth()` on the mock. The library installs a token fetcher only after auth sync has run for a provider that
+reports a signed-in user. A test has nothing to drive if it has not signed the provider in, for example with
+`provider.signIn()` on `MockConvexAuthProvider`. The same is true if it has not yet created the component and flushed
+effects.
 
 **How to fix.** Put the provider in the state you are testing, create the component, and flush effects
 before calling `requireLastAuthRegistration()`. To assert that no registration happened, read
@@ -261,8 +264,8 @@ than in a stack trace. Each keeps the original error's message after the prefix.
 | `[convex-angular better-auth] Session refresh failed: …`       | `injectBetterAuth().error()` | The Better Auth client's `getSession()` returned an error envelope or rejected.             |
 | `[convex-angular better-auth] Convex token exchange failed: …` | `injectBetterAuth().error()` | The `convexClient()` plugin's `convex.token()` call returned an error envelope or rejected. |
 
-Routine signed-out outcomes are not errors: a `fetchAccessToken` that resolves
-`null`, and the Clerk and Auth0 adapters' internal token-fetch failures, are all
-treated as "not signed in" and leave `error()` undefined. See [auth
+Routine signed-out outcomes are not errors. The library treats a `fetchAccessToken`
+that resolves `null` as "not signed in" and leaves `error()` undefined. It treats
+the Clerk and Auth0 adapters' internal token-fetch failures the same way. See [auth
 overview](/auth/overview/) and [status and
 state](/concepts/status-and-state/).

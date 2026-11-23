@@ -9,10 +9,10 @@ import { Aside, Code } from '@astrojs/starlight/components';
 
 import customProvider from '../../../examples/auth-custom-provider.ts?raw';
 
-Every bundled integration — [Clerk](/auth/clerk/), [Auth0](/auth/auth0/),
-[Better Auth](/auth/better-auth/) — is a `ConvexAuthProvider` under the hood. Implement that
-interface yourself to bridge any identity system: a session cookie, a bespoke OIDC client, a
-native shell, or a test double.
+The bundled integrations for [Clerk](/auth/clerk/), [Auth0](/auth/auth0/), and
+[Better Auth](/auth/better-auth/) are each a `ConvexAuthProvider` internally. Implement that
+interface yourself to connect any identity system, such as a session cookie, a custom OIDC client,
+a native shell, or a test double.
 
 ## `ConvexAuthProvider`
 
@@ -28,22 +28,23 @@ interface ConvexAuthProvider {
 type AuthTokenFetcher = (args: { forceRefreshToken: boolean }) => Promise<string | null | undefined>;
 ```
 
-| Member             | Type                         | Required | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------ | ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isLoading`        | `Signal<boolean>`            | yes      | `true` while your provider is still determining initial state. `injectAuth().status()` is `'loading'` for as long as this is `true`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `isAuthenticated`  | `Signal<boolean>`            | yes      | `true` when your provider considers the user signed in. This alone is not enough: `injectAuth()` stays `'loading'` until Convex confirms or rejects the token.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `fetchAccessToken` | `AuthTokenFetcher`           | yes      | Returns the JWT. Return `null` or `undefined` for "no token available" — that is the ordinary signed-out outcome, not an error. Convex first calls it with `forceRefreshToken: false`; if that returns nothing, Convex retries at once with `forceRefreshToken: true`, and `injectAuth()` stays `'loading'` until that retry, or the server's confirmation of the token it returns, decides. On a `reauthVersion` re-run, where the client still holds the previous token, an empty answer settles `'unauthenticated'` at once. `forceRefreshToken` is also `true` when the server rejected the previous token or it is close to expiring; bypass any cache you keep. |
-| `reauthVersion`    | `Signal<unknown>`            | no       | Any new value re-runs Convex auth setup while the user stays signed in. Use it for auth context changes — organization switch, workspace switch, session replacement — that need a different token. Return a primitive (a string key or a counter) or pass `equal` to `computed()`: a fresh array or object is a new value on every evaluation and would re-run auth after every token refresh that touches your session state.                                                                                                                                                                                                                                       |
-| `error`            | `Signal<Error \| undefined>` | no       | Provider-owned errors. `injectAuth().error()` mirrors it unless a newer internal auth error was recorded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Member             | Type                         | Required | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------ | ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isLoading`        | `Signal<boolean>`            | yes      | `true` while your provider is still determining initial state. `injectAuth().status()` is `'loading'` for as long as this is `true`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `isAuthenticated`  | `Signal<boolean>`            | yes      | `true` when your provider considers the user signed in. This alone is not enough: `injectAuth()` stays `'loading'` until Convex confirms or rejects the token.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `fetchAccessToken` | `AuthTokenFetcher`           | yes      | Returns the JWT. Return `null` or `undefined` when no token is available. That is the ordinary signed-out outcome, not an error. Convex first calls it with `forceRefreshToken: false`. If that call returns nothing, Convex retries at once with `forceRefreshToken: true`. `injectAuth()` stays `'loading'` until that retry decides the outcome. If the retry returns a token, the server's confirmation of that token decides it. On a `reauthVersion` re-run, where the client still holds the previous token, an empty answer settles `'unauthenticated'` at once. `forceRefreshToken` is also `true` when the server rejected the previous token or when that token is close to expiring. When `forceRefreshToken` is `true`, bypass any cache you keep. |
+| `reauthVersion`    | `Signal<unknown>`            | no       | Any new value re-runs Convex auth setup while the user stays signed in. Use it for auth context changes that need a different token, such as an organization switch, a workspace switch, or a session replacement. Return a primitive, such as a string key or a counter, or pass `equal` to `computed()`. A fresh array or object is a new value on every evaluation, so it would re-run auth after every token refresh that touches your session state.                                                                                                                                                                                                                                                                                                       |
+| `error`            | `Signal<Error \| undefined>` | no       | Provider-owned errors. `injectAuth().error()` mirrors it unless a newer internal auth error was recorded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 <Aside type="caution" title="Your fetchAccessToken errors are not swallowed">
   The Clerk and Auth0 adapters catch a rejected token fetch and report it as signed out, so `injectAuth().error()` stays
-  `undefined` for them. A custom provider behaves differently: anything thrown from **your** `fetchAccessToken` is
-  recorded and surfaces on `injectAuth().error()` with the prefix `[convex-angular auth] Token fetch failed: `. If you
-  would rather a failure read as signed out, return `null` instead of throwing.
+  `undefined` for them. A custom provider behaves differently. The library records anything thrown from **your**
+  `fetchAccessToken` and reports it on `injectAuth().error()`. The message of that error starts with the prefix
+  `[convex-angular auth] Token fetch failed: `. To make a failure count as signed out, return `null` instead of
+  throwing.
 </Aside>
 
-The recorded error is cleared when Convex subsequently confirms a token, when a new auth attempt
+The library clears the recorded error when Convex later confirms a token, when a new auth attempt
 starts, and when the provider signs out.
 
 ## Registration
@@ -55,8 +56,8 @@ function provideConvexAuthFromExisting(authProviderType: Type<ConvexAuthProvider
 ```
 
 Registers `{ provide: CONVEX_AUTH, useExisting: authProviderType }` **and** `provideConvexAuth()`
-in one call. This is the convenient path whenever your auth service is a normal injectable that
-other parts of the app inject too.
+in one call. Use it when your auth service is a normal injectable that other parts of the app
+also inject.
 
 ### `CONVEX_AUTH` + `provideConvexAuth()`
 
@@ -72,17 +73,18 @@ providers: [
 
 <Aside type="tip" title="useExisting, not useClass">
   `useClass: MyAuthService` tells Angular to construct a **second** instance for the token, separate from the one your
-  components inject. The two would keep independent state and diverge immediately. Alias with `useExisting` (or let
-  `provideConvexAuthFromExisting()` do it for you) so both resolve to the same instance.
+  components inject. The two instances would keep separate state and go out of sync immediately. Alias with
+  `useExisting`, or let `provideConvexAuthFromExisting()` do it for you, so both resolve to the same instance.
 </Aside>
 
 <Aside type="danger" title="Root-only, once-only">
 `provideConvexAuth()` and `provideConvexAuthFromExisting()` must be registered exactly once, in
-your root application providers. They are validated eagerly at bootstrap: a duplicate in the same
-injector, or a nested/route-level registration below an existing one, throws immediately.
+your root application providers. The library validates them eagerly at bootstrap. A duplicate in
+the same injector throws immediately, and so does a nested or route-level registration below an
+existing one.
 
 `provideClerkAuth()`, `provideAuth0Auth()`, and `provideBetterAuth()` **each already include
-`provideConvexAuth()` internally** — never combine them with it, or with each other. See
+`provideConvexAuth()` internally**. Never combine them with it or with each other. See
 [the error catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector) for the exact messages.
 
 </Aside>

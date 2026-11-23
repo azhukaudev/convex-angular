@@ -10,8 +10,8 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import mutationBasic from '../../../examples/mutation-basic.ts?raw';
 import mutationStatus from '../../../examples/mutations-status.ts?raw';
 
-`injectMutation()` creates a reactive caller for a Convex mutation: an imperative
-`mutate()` method plus readonly Signals describing the most recent call.
+`injectMutation()` creates a reactive caller for a Convex mutation. The caller has an imperative
+`mutate()` method and readonly Signals that describe the most recent call.
 
 ```ts
 function injectMutation<Mutation extends MutationReference>(
@@ -20,12 +20,12 @@ function injectMutation<Mutation extends MutationReference>(
 ): MutationResult<Mutation>;
 ```
 
-`MutationReference` is `FunctionReference<'mutation'>`, so any mutation from your
-generated `api` object is accepted.
+`MutationReference` is `FunctionReference<'mutation'>`, so `injectMutation()` accepts any
+mutation from your generated `api` object.
 
-Call it from an injection context — a component or service field initializer or
-constructor — or pass an explicit injector through the `injectRef` option to
-create it from plain code later. Without either, it throws.
+Call `injectMutation()` from an injection context, such as a field initializer or constructor of a
+component or service. To create the caller later from plain code, pass an explicit injector
+through the `injectRef` option. Without either, it throws.
 
 <Code code={mutationBasic} lang="ts" title="add-todo.component.ts" />
 
@@ -40,7 +40,7 @@ create it from plain code later. Without either, it throws.
 | `onError`          | `(err: Error) => void`                         | —       | Called after `error` is written, for the latest call only. Receives the normalized `Error`.                                                                                     |
 | `optimisticUpdate` | `OptimisticUpdate<FunctionArgs<Mutation>>`     | —       | Local query-store update applied while the mutation is in flight. See [Optimistic updates](/mutations/optimistic-updates/).                                                     |
 
-The option object is passed straight through to Convex as
+The library passes the option object straight through to Convex as
 `convex.mutation(mutation, args, { optimisticUpdate })`.
 
 ## Result
@@ -58,8 +58,8 @@ The option object is passed straight through to Convex as
 | `reset`     | `() => void`                                                              | Clears `data`, `error`, and `isLoading`, and returns `status` to `'idle'`.                                                               |
 
 `error()` is always a real `Error`. Errors your Convex function throws with
-`ConvexError` keep their typed payload — narrow with
-`error() instanceof ConvexError` to read `.data`.
+`ConvexError` keep their typed payload. To read `.data`, narrow with
+`error() instanceof ConvexError`.
 
 <Code code={mutationStatus} lang="ts" title="delete-todo.component.ts" />
 
@@ -71,22 +71,20 @@ the rules below apply identically to `mutate()` and `run()`.
 ### State is cleared synchronously
 
 `mutate()` clears `data` and `error` and sets `isLoading` to `true`
-_synchronously_, before the request is awaited. Reading the signals immediately
-after the call — without awaiting anything — already shows `status() ===
+_synchronously_, before the request is awaited. If you read the signals immediately
+after the call, without awaiting anything, they already show `status() ===
 'pending'` and `data() === undefined`. A previous success is therefore not
 visible while a new call is running.
 
 ### Last call wins
 
-Every call takes a version number. When a call settles, it only writes to
-`data`, `error`, and `isLoading` and only fires `onSuccess` / `onError` if it is
-still the latest call. A superseded call still settles its own promise with its
-own value or error — the caller of that promise sees the real outcome — but it
-is invisible to the reactive state.
+Every call takes a version number. When a call settles, it writes to `data`, `error`, and
+`isLoading` and fires `onSuccess` or `onError` only if it is still the latest call. A superseded
+call still settles its own promise with its own value or error, so the caller of that promise
+sees the real outcome. The superseded call has no effect on the reactive state.
 
-That also means `isLoading` stays `true` when an older call finishes while a
-newer one is still in flight: `isLoading` tracks the latest call, not the number
-of outstanding requests.
+`isLoading` therefore stays `true` when an older call finishes while a newer one is still in
+flight. `isLoading` tracks the latest call, not the number of outstanding requests.
 
 | Current state        | Event                                  | Resulting status                                            |
 | -------------------- | -------------------------------------- | ----------------------------------------------------------- |
@@ -94,8 +92,8 @@ of outstanding requests.
 | `success` or `error` | `mutate()` called                      | `pending` (previous `data` / `error` cleared synchronously) |
 | `pending`            | latest call resolves                   | `success`, `data` set, `onSuccess` fired                    |
 | `pending`            | latest call rejects                    | `error`, `error` set, `onError` fired                       |
-| `pending`            | superseded call resolves               | `pending` — unchanged, no callback                          |
-| `pending`            | superseded call rejects                | `pending` — unchanged, no callback                          |
+| `pending`            | superseded call resolves               | `pending`, unchanged, no callback                           |
+| `pending`            | superseded call rejects                | `pending`, unchanged, no callback                           |
 | any                  | `reset()`                              | `idle`, `data` and `error` cleared                          |
 | any                  | in-flight call settles after `reset()` | unchanged, no callback                                      |
 | any                  | owning scope destroyed                 | `idle`, and all later settlements are ignored               |
@@ -104,8 +102,8 @@ of outstanding requests.
 
 <Aside type="caution" title="mutate() always rejects on failure">
   The error is mirrored into `error()` *and* rethrown. `mutate()` never resolves on failure, so an unhandled rejection
-  is the caller's responsibility. Either `await` inside `try`/`catch`, or attach a `.catch()` when you intend to read
-  the outcome from `error()` and `status()` instead.
+  is the caller's responsibility. Either `await` the call in a `try` block and handle the error in `catch`, or attach a
+  `.catch()` when you intend to read the outcome from `error()` and `status()` instead.
 </Aside>
 
 ```ts
@@ -129,32 +127,33 @@ The wrapped instance is both stored in `error()` and thrown, so
 ### `reset()` orphans in-flight calls
 
 <Aside type="caution" title="reset() does not cancel anything">
-  `reset()` bumps the version counter, so any call still in flight is permanently orphaned: it keeps running on the
-  network, its promise still settles, but it will never write to `data`, `error`, or `isLoading`, and it will never fire
-  `onSuccess` or `onError`. Convex has no client-side cancellation; `reset()` only detaches the reactive state.
+  `reset()` bumps the version counter, so any call still in flight is permanently orphaned. The call keeps running on
+  the network, and its promise still settles. It never writes to `data`, `error`, or `isLoading`, and it never fires
+  `onSuccess` or `onError`. Convex has no client-side cancellation. `reset()` only detaches the reactive state.
 </Aside>
 
 Calling `reset()` between two calls also prevents the older one from inheriting
-the newer one's identity — a stale result can never be mistaken for a fresh one.
+the newer one's identity. The helper therefore never mistakes a stale result for a fresh one.
 
 ### After the owning scope is destroyed
 
 When the component, service, or `injectRef` injector that owns the mutation is
-destroyed, the state is reset and marked destroyed. From that point on:
+destroyed, the library resets the state and marks it destroyed. From that point on, two rules
+apply:
 
-- calls already in flight settle their promises but touch no signals and fire no
-  callbacks;
-- new `mutate()` calls still go to the network and still resolve or reject, but
-  they bypass the reactive state entirely — `status()` stays `'idle'`.
+- Calls already in flight settle their promises but touch no signals and fire no
+  callbacks.
+- New `mutate()` calls still go to the network and still resolve or reject. They bypass the
+  reactive state, so `status()` stays `'idle'`.
 
 <Aside type="tip">
-  Fire-and-forget writes on teardown therefore still reach Convex. If you need the result, keep it in the returned
-  promise rather than in the signals.
+  Fire-and-forget writes on teardown therefore still reach Convex. If you need the result, read it from the returned
+  promise, not from the signals.
 </Aside>
 
 ## Related
 
-- [Optimistic updates](/mutations/optimistic-updates/) — instant UI feedback with
-  `optimisticUpdate`.
-- [injectAction](/mutations/inject-action/) — the same contract for Convex
+- [Optimistic updates](/mutations/optimistic-updates/) shows how to give instant UI feedback
+  with `optimisticUpdate`.
+- [injectAction](/mutations/inject-action/) applies the same contract to Convex
   actions.

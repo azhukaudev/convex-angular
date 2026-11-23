@@ -9,9 +9,9 @@ import { Aside, Code } from '@astrojs/starlight/components';
 
 import authConfig from '../../../examples/ssr-auth-config.ts?raw';
 
-A server render has no browser session: the internal HTTP client starts unauthenticated, so queries
-that depend on `ctx.auth` see an anonymous caller and your page renders signed-out. `ssr.authToken`
-is the hook that fixes this — it hands the server render a JWT taken from the incoming request.
+A server render has no browser session. The internal HTTP client starts unauthenticated, so queries
+that depend on `ctx.auth` see an anonymous caller, and your page renders signed-out. To fix that,
+`ssr.authToken` gives the server render a JWT taken from the incoming request.
 
 ```typescript
 provideConvex(convexUrl, {
@@ -21,13 +21,13 @@ provideConvex(convexUrl, {
 });
 ```
 
-The factory is resolved at most once per render and applied with `setAuth` before the first query
-goes out. See [Configuration](/ssr/configuration/#authtoken) for the exact evaluation rules.
+The library resolves the factory at most once per render and applies the result with `setAuth`
+before the first query goes out. See [Configuration](/ssr/configuration/#authtoken) for the exact evaluation rules.
 
 <Aside type="danger" title="Authenticated HTML is private data">
 
-When `authToken` returns a token, the rendered HTML — and the `TransferState` payload embedded in
-it — contains **one specific user's data**. Such a response MUST be served with:
+When `authToken` returns a token, the rendered HTML contains **one specific user's data**. So does
+the `TransferState` payload embedded in it. You MUST serve such a response with:
 
 ```http
 Cache-Control: private, no-store
@@ -36,20 +36,21 @@ Cache-Control: private, no-store
 or at minimum `Cache-Control: private`.
 
 Never let it reach a shared cache: no CDN caching, no reverse-proxy caching, no
-`Cache-Control: public`, no static prerendering of the route. A single cached authenticated response
-will be served to other users, and it carries both the rendered markup and the raw query results.
-Treat any route whose `authToken` can return a token as uncacheable, and audit the whole chain —
-framework, proxy, CDN — not just your own handler.
+`Cache-Control: public`, no static prerendering of the route. If a shared cache stores one
+authenticated response, it serves that response to other users. The response carries both the
+rendered markup and the raw query results. Treat any route whose `authToken` can return a token as
+uncacheable. Audit the whole chain, including the framework, proxy, and CDN, not only your own
+handler.
 
 </Aside>
 
 ## One token per render, for every query
 
-There is one HTTP client per server render, so `setAuth` is applied once and every query fetched
-during that render is authenticated — including queries that do not need auth. That is usually what
-you want (the render is on behalf of one user), but it means the "authenticated" gate is
-render-global: if a token was applied, `transferAuthenticatedResults: false` suppresses the transfer
-for _all_ results of that render, not only the user-specific ones.
+Each server render has one HTTP client, so `setAuth` is applied once, and every query fetched
+during that render is authenticated. That includes queries that do not need auth. The render is on
+behalf of one user, so you usually want this behavior. It does mean that the "authenticated" gate
+covers the whole render. If a token was applied, `transferAuthenticatedResults: false` suppresses the
+transfer for _all_ results of that render, not only the user-specific ones.
 
 ## Keeping results out of the TransferState payload
 
@@ -64,16 +65,16 @@ provideConvex(convexUrl, {
 });
 ```
 
-The server still fetches with the token and still renders real content, so there is no layout shift
+The server still fetches with the token and still renders real content. There is no layout shift,
 and the page is complete for crawlers and for users with JavaScript disabled. Only the
-`TransferState` payload is skipped. The trade-off is on the client: with nothing to seed from, each
-query starts `pending` after hydration and shows its loading branch until the live subscription
-delivers — a brief flash rather than none.
+`TransferState` payload is skipped. The cost is on the client. With nothing to seed from, each query
+starts `pending` after hydration. It shows its loading branch until the live subscription delivers,
+so the user sees a brief flash instead of none.
 
 | Approach                                            | Server HTML     | Data in the payload | Client after hydration    | Cacheability                                     |
 | --------------------------------------------------- | --------------- | ------------------- | ------------------------- | ------------------------------------------------ |
-| `authToken` only (default transfer)                 | User's content  | Yes                 | Instant, no loading state | Private / no-store only                          |
-| `authToken` + `transferAuthenticatedResults: false` | User's content  | No                  | Brief loading state       | Still private — the HTML itself is user-specific |
+| `authToken` only (default transfer)                 | User's content  | Yes                 | Instant, no loading state | Private or no-store only                         |
+| `authToken` + `transferAuthenticatedResults: false` | User's content  | No                  | Brief loading state       | Still private, because the HTML is user-specific |
 | No `authToken`                                      | Signed-out view | Yes (public data)   | Instant, no loading state | Cacheable like any anonymous page                |
 
 <Aside type="caution">
@@ -87,7 +88,7 @@ delivers — a brief flash rather than none.
 
 Registering it in a child injector below one that already registered it throws ([message and fix](/reference/errors/#provideconvex-configured-outside-the-root-injector)).
 
-This matters for authenticated SSR because the obvious wiring does not work. In the Angular CLI's SSR
+The rule matters for authenticated SSR because the obvious wiring does not work. In the Angular CLI's SSR
 scaffold, `app.config.server.ts` merges a server-only config into the shared one:
 
 ```typescript title="app.config.server.ts — does NOT work"
@@ -106,10 +107,10 @@ export const config = mergeApplicationConfig(appConfig, serverConfig);
 `mergeApplicationConfig` concatenates providers into one root injector, so the merged result contains
 two `provideConvex(...)` registrations and fails the duplicate check.
 
-### Approach 1 — parameterize the shared config
+### Approach 1: parameterize the shared config
 
 Export the root config as a factory that takes `ConvexSsrOptions`. The browser entry point calls it
-with nothing; the server entry point calls it with an `authToken`. There is still exactly one
+with nothing, and the server entry point calls it with an `authToken`. There is still exactly one
 `provideConvex(...)` call.
 
 <Code code={authConfig} lang="ts" title="app.config.ts" />
@@ -146,15 +147,15 @@ app.get('/{*splat}', async (req, res) => {
 ```
 
 Without the `context` argument, Angular 22 throws NG0401 ("Missing Platform") on the server. The
-route uses Express 5 syntax: Express 5, which the Angular CLI's SSR scaffold installs, rejects `'**'`
+route uses Express 5 syntax. Express 5, which the Angular CLI's SSR scaffold installs, rejects `'**'`
 when the route is registered.
 
-### Approach 2 — a request-scoped store
+### Approach 2: a request-scoped store
 
 If you use `@angular/ssr`'s standard node handler and cannot build the config per request, keep the
-shared config's `authToken` stable and have it read from an `AsyncLocalStorage` store that the
-request handler populates. The store follows the async call chain into the render, and unlike a
-module-level variable it stays correct under concurrent requests.
+shared config's `authToken` stable. Have it read from an `AsyncLocalStorage` store that the request
+handler populates. The store follows the async call chain into the render. Unlike a module-level
+variable, it stays correct under concurrent requests.
 
 ```typescript title="server.ts"
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -185,24 +186,24 @@ provideConvex(environment.convexUrl, {
 });
 ```
 
-`requestStore` is server-only code; keep it behind the server entry point so `node:async_hooks` never
-reaches the browser bundle.
+`requestStore` is server-only code. Keep it behind the server entry point so that `node:async_hooks`
+never reaches the browser bundle.
 
-### Approach 3 — do not server-render private data
+### Approach 3: do not server-render private data
 
-The blunt option is `fetchOnServer: false`. The server renders the shell, every query loads live
-after hydration, and no user data ever enters the HTML. It costs a loading state on every page, but
-it removes the caching hazard entirely and needs no request plumbing.
+The most direct option is `fetchOnServer: false`. The server renders the shell, every query loads
+live after hydration, and no user data ever enters the HTML. The cost is a loading state on every
+page. In return, the option removes the caching hazard entirely and needs no per-request wiring.
 
 ## Failure behavior
 
-If `authToken` rejects — an expired session, an unreachable identity provider — the failure is
-memoized for that render and every query fetch fails with it. Each helper reports
-`status() === 'error'`, nothing is transferred, and the browser retries live after hydration, where
-the user's real session applies. Render an error branch that degrades gracefully rather than assuming
-the server fetch always succeeds.
+`authToken` can reject, for example when the session has expired or the identity provider is
+unreachable. The library then memoizes the failure for that render, and every query fetch fails with
+it. Each helper reports `status() === 'error'`, and nothing is transferred. The browser retries live
+after hydration, where the user's real session applies. Render an error branch that degrades
+gracefully. Do not assume that the server fetch always succeeds.
 
 ## Next
 
-- [Configuration](/ssr/configuration/) — the full option reference and degradation matrix.
-- [Hydration semantics](/ssr/hydration-semantics/) — what the browser does with what it received.
+- [Configuration](/ssr/configuration/) has the full option reference and the degradation matrix.
+- [Hydration semantics](/ssr/hydration-semantics/) explains what the browser does with the data it received.

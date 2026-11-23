@@ -1,6 +1,6 @@
 ---
 title: Better Auth
-description: The convex-angular/better-auth entry point — provideBetterAuth(), injectBetterAuth(), and the structurally typed client contract.
+description: The convex-angular/better-auth entry point with provideBetterAuth(), injectBetterAuth(), and the structurally typed client contract.
 sidebar:
   order: 4
 ---
@@ -17,12 +17,12 @@ import { injectBetterAuth, provideBetterAuth } from 'convex-angular/better-auth'
 ```
 
 Unlike [Clerk](/auth/clerk/) and [Auth0](/auth/auth0/), this integration does more than adapt
-signals: it owns session tracking, the Convex token exchange, token caching, and re-auth on
+signals. It owns session tracking, the Convex token exchange, token caching, and re-auth on
 session change.
 
 <Aside type="tip" title="Structurally typed, zero added dependencies">
   The entry point declares the exact shape it needs from a Better Auth client and nothing more. It does **not** depend
-  on `better-auth` or `@convex-dev/better-auth`, so their releases cannot break this integration and importing it adds
+  on `better-auth` or `@convex-dev/better-auth`, so their releases cannot break this integration. Importing it adds
   nothing to your dependency graph.
 </Aside>
 
@@ -32,14 +32,17 @@ session change.
 function provideBetterAuth(clientFactory: () => BetterAuthClientLike): EnvironmentProviders;
 ```
 
-Pass a factory that returns your Better Auth client. The factory is invoked **once, in the browser, at application bootstrap** — `provideBetterAuth()` reads the session at startup — and the client is reused afterwards. It never runs on the server; for
-authenticated SSR use `provideConvex(...)`'s `ssr.authToken` option instead.
+Pass a factory that returns your Better Auth client. `provideBetterAuth()` calls the factory
+**once, in the browser, at application bootstrap**. It reads the session at startup, and the
+library reuses the client afterwards. The factory never runs on the server. For authenticated SSR,
+use the `ssr.authToken` option of `provideConvex(...)` instead.
 
 <Aside type="danger" title="provideBetterAuth() already includes provideConvexAuth()">
-  Internally it registers `BetterAuthService`, binds `CONVEX_AUTH` to the service's Convex-facing view, and includes
-  `provideConvexAuth()`. Adding `provideConvexAuth()` alongside it puts two registrations in the same injector and
-  throws at bootstrap. All auth providers are root-only and once-only, validated eagerly during bootstrap — see [the
-  error catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector) for the exact
+  Internally, `provideBetterAuth()` registers `BetterAuthService`, binds `CONVEX_AUTH` to the service's Convex-facing
+  view, and includes `provideConvexAuth()`. Adding `provideConvexAuth()` alongside it puts two registrations in the same
+  injector and throws at bootstrap. All auth providers are root-only and once-only, and the library validates them
+  eagerly during bootstrap. See [the error
+  catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector) for the exact
   messages.
 </Aside>
 
@@ -73,8 +76,8 @@ export function getAuthClient(): AppAuthClient {
 }
 ```
 
-A second instance would keep its own session cache and quietly diverge from the one the library
-reads.
+A second instance would keep its own session cache. Its session could then differ from the one
+the library reads, with no warning.
 
 Register it once:
 
@@ -90,11 +93,12 @@ library to re-read the session:
 
 <Code code={betterAuthFlows} lang="ts" title="auth-flows.service.ts" />
 
-Re-reading a session that did not change (the same `session.id`) does not touch Convex auth: there
-is no re-authentication and no resubscription, and `injectAuth().status()` stays `'authenticated'`.
-The one exception is a failed Convex token exchange: Convex does not ask again after it, so the next
-`refreshSession()` for the same session retries it once. A different session id re-runs Convex auth
-setup. `betterAuth.isLoading()` still reports every (re)load.
+Re-reading a session that did not change, with the same `session.id`, does not touch Convex auth.
+There is no re-authentication and no resubscription, and `injectAuth().status()` stays
+`'authenticated'`. The one exception is a failed Convex token exchange. Convex does not ask again
+after a failed exchange, so the next `refreshSession()` for the same session retries it once. A
+different session id re-runs Convex auth setup. `betterAuth.isLoading()` still reports every load
+and reload.
 
 ## `injectBetterAuth()`
 
@@ -121,41 +125,42 @@ interface BetterAuthState {
 }
 ```
 
-| Member             | Type                                    | Description                                                                                                                                    |
-| ------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session`          | `Signal<BetterAuthSessionData \| null>` | The current session snapshot, or `null` when signed out.                                                                                       |
-| `isLoading`        | `Signal<boolean>`                       | `true` while the session is being loaded or re-loaded. Set to `false` immediately on the server.                                               |
-| `isAuthenticated`  | `Signal<boolean>`                       | `true` when a session is present.                                                                                                              |
-| `error`            | `Signal<Error \| undefined>`            | The most recent **unexpected** session or token-exchange failure. Session and token failures are tracked independently and the newer one wins. |
-| `refreshSession()` | `() => Promise<void>`                   | Re-syncs the session from Better Auth. Call after a sign-in/up/out flow completes. No-op on the server.                                        |
-| `clearSession()`   | `() => void`                            | Local sign-out bookkeeping: clears the session snapshot and the Convex token cache, and notifies the client's session listeners.               |
+| Member             | Type                                    | Description                                                                                                                                         |
+| ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session`          | `Signal<BetterAuthSessionData \| null>` | The current session snapshot, or `null` when signed out.                                                                                            |
+| `isLoading`        | `Signal<boolean>`                       | `true` while the session is being loaded or re-loaded. Set to `false` immediately on the server.                                                    |
+| `isAuthenticated`  | `Signal<boolean>`                       | `true` when a session is present.                                                                                                                   |
+| `error`            | `Signal<Error \| undefined>`            | The most recent **unexpected** session or token-exchange failure. The library tracks session and token failures separately, and the newer one wins. |
+| `refreshSession()` | `() => Promise<void>`                   | Re-syncs the session from Better Auth. Call it after a sign-in, sign-up, or sign-out flow completes. No-op on the server.                           |
+| `clearSession()`   | `() => void`                            | Local sign-out bookkeeping: clears the session snapshot and the Convex token cache, and notifies the client's session listeners.                    |
 
-`provideBetterAuth()` derives the `ConvexAuthProvider` behind `injectAuth()` from the same service,
-so Convex-level state (`status()`, `isRefreshing()`, `getAuth()`) comes from
-[`injectAuth()`](/auth/overview/) while session detail comes from `injectBetterAuth()`.
+`provideBetterAuth()` derives the `ConvexAuthProvider` behind `injectAuth()` from the same service.
+Convex-level state comes from [`injectAuth()`](/auth/overview/): `status()`, `isRefreshing()`, and
+`getAuth()`. Session detail comes from `injectBetterAuth()`.
 
 ## 401 and 403 are signed-out, not errors
 
 A `401` or `403` from `getSession()` or from the Convex token exchange is the expected
-signed-out outcome. The session is cleared and `error()` stays `undefined`. Anything else — a
-network failure, a `500`, a thrown exception — sets `error()`:
+signed-out outcome. The library clears the session, and `error()` stays `undefined`. Any other
+failure, such as a network failure, a `500`, or a thrown exception, sets `error()`:
 
 | Failing path     | Message prefix                                                |
 | ---------------- | ------------------------------------------------------------- |
 | `getSession()`   | `[convex-angular better-auth] Session refresh failed: `       |
 | `convex.token()` | `[convex-angular better-auth] Convex token exchange failed: ` |
 
-After the prefix comes the error's `message`, or, when the response carried none (a non-JSON error page), its HTTP status text or `HTTP <status>`.
+After the prefix comes the error's `message`. When the response carried no message, as with a
+non-JSON error page, the HTTP status text or `HTTP <status>` follows instead.
 
-On a 401/403 the library also refuses to fall back to the cross-domain plugin's cached
-`getSessionData()`, because that cache is only written on a successful response and can otherwise
-hand back a stale, already-invalid session.
+On a 401 or 403, the library also does not fall back to the cross-domain plugin's cached
+`getSessionData()`. The plugin writes that cache only on a successful response, so the cache could
+return a stale session that is already invalid.
 
 ## Structural types
 
 ### `BetterAuthClientLike`
 
-The complete surface the library uses. A client created with
+The complete set of client members the library uses. A client created with
 `createAuthClient({ plugins: [convexClient(), crossDomainClient()] })` satisfies it.
 
 ```ts
@@ -173,12 +178,12 @@ interface BetterAuthClientLike {
 }
 ```
 
-| Member           | Required | Used for                                                                                                                                                                                                                                                                             |
-| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getSession`     | yes      | Reading the session on startup and on every `refreshSession()`.                                                                                                                                                                                                                      |
-| `convex.token`   | yes      | Exchanging the session for the JWT Convex validates. Comes from the `convexClient()` plugin.                                                                                                                                                                                         |
-| `getSessionData` | no       | Fallback session snapshot when `getSession()` returns no data — with no error, or with an error other than 401/403 (for example a 500). Skipped on 401/403 and when `getSession()` throws. Validated: a value that is not a `{ session: { id }, user: { id } }` snapshot is ignored. |
-| `updateSession`  | no       | Notifying the client's own session listeners during `clearSession()`.                                                                                                                                                                                                                |
+| Member           | Required | Used for                                                                                                                                                                                                                                                                                 |
+| ---------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getSession`     | yes      | Reading the session on startup and on every `refreshSession()`.                                                                                                                                                                                                                          |
+| `convex.token`   | yes      | Exchanging the session for the JWT Convex validates. Comes from the `convexClient()` plugin.                                                                                                                                                                                             |
+| `getSessionData` | no       | Fallback session snapshot when `getSession()` returns no data, either with no error or with an error other than 401 or 403, such as a 500. Skipped on 401 or 403 and when `getSession()` throws. The library ignores a value that is not a `{ session: { id }, user: { id } }` snapshot. |
+| `updateSession`  | no       | Notifying the client's own session listeners during `clearSession()`.                                                                                                                                                                                                                    |
 
 ### `BetterAuthSessionData`
 
@@ -189,8 +194,8 @@ interface BetterAuthSessionData {
 }
 ```
 
-Extra fields on `user` are preserved but untyped. `session.id` is what the library watches: when it
-changes, the token cache is dropped and Convex auth setup re-runs.
+Extra fields on `user` are preserved but untyped. The library watches `session.id`. When it
+changes, the library drops the token cache and re-runs Convex auth setup.
 
 ### `BetterAuthFetchResult`
 
@@ -203,5 +208,5 @@ interface BetterAuthFetchResult<T> {
 }
 ```
 
-The library always calls with `fetchOptions: { throw: false }` so failures arrive as `error`
-rather than exceptions.
+The library always calls with `fetchOptions: { throw: false }`, so failures arrive as `error`
+instead of as exceptions.

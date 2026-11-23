@@ -9,12 +9,12 @@ import { Aside, Code } from '@astrojs/starlight/components';
 
 import authOverview from '../../../examples/auth-overview.ts?raw';
 
-`convex-angular` keeps a single, reactive picture of authentication in the root injector. An
-external identity provider (Clerk, Auth0, Better Auth, or your own service) reports whether a
-user is signed in and hands over a JWT; the Convex client validates that JWT against your
-deployment. Only when **both** sides agree does the library report the user as authenticated.
+`convex-angular` keeps one reactive authentication state in the root injector. An external
+identity provider, such as Clerk, Auth0, Better Auth, or your own service, reports whether a user
+is signed in and provides a JWT. The Convex client validates that JWT against your deployment. The
+library reports the user as authenticated only when **both** sides agree.
 
-`injectAuth()` is how you read that picture.
+Read that state with `injectAuth()`.
 
 ## `injectAuth()`
 
@@ -30,8 +30,9 @@ interface InjectAuthOptions {
 }
 ```
 
-The state object is created once per root injector and shared: repeated `injectAuth()` calls
-return the same `ConvexAuthState` instance, including from child injectors.
+The library creates the state object once per root injector and shares it. Repeated
+`injectAuth()` calls return the same `ConvexAuthState` instance, including calls from child
+injectors.
 
 <Code code={authOverview} lang="ts" title="auth-status.component.ts" />
 
@@ -46,12 +47,12 @@ type ConvexAuthStatus = 'loading' | 'authenticated' | 'refreshing' | 'unauthenti
 | `'loading'`         | Auth state is not yet known. Either the upstream provider is still initializing, or the provider reports the user as signed in and Convex has not yet confirmed or rejected the token. |
 | `'authenticated'`   | The provider reports the user as signed in **and** the Convex backend confirmed the token. Queries and mutations run with an identity.                                                 |
 | `'refreshing'`      | The server rejected a previously-confirmed token and Convex paused the socket while it fetches a replacement. The user remains authenticated throughout.                               |
-| `'unauthenticated'` | Auth has settled and there is no confirmed identity — the provider reports signed out, no token was available even after Convex's forced retry, or Convex rejected the token.          |
+| `'unauthenticated'` | Auth has settled and there is no confirmed identity. The provider reports signed out, no token was available even after Convex's forced retry, or Convex rejected the token.           |
 
 <Aside type="tip" title="'refreshing' is not routine rotation">
-  Convex refreshes tokens in the background well before they expire, and that ordinary rotation never enters
-  `'refreshing'`. The state is entered only when the server rejects a token it had previously accepted, which forces
-  Convex to pause the WebSocket until a replacement arrives. Treat it as "briefly reconnecting", not as "signing in
+  Convex refreshes tokens in the background well before they expire. That ordinary rotation never enters `'refreshing'`.
+  Auth enters that state only when the server rejects a token it had previously accepted. The rejection forces Convex to
+  pause the WebSocket until a replacement arrives. Treat `'refreshing'` as "briefly reconnecting", not as "signing in
   again".
 </Aside>
 
@@ -68,36 +69,37 @@ interface ConvexAuthState {
 }
 ```
 
-Two inputs feed every member: the upstream provider's own `isLoading` / `isAuthenticated`
-signals, and Convex's backend confirmation, which is internally tri-state — `null` while a
-decision is pending, `true` once confirmed, `false` once rejected or absent.
+Every member derives from two inputs. The first is the upstream provider's own `isLoading` and
+`isAuthenticated` signals. The second is Convex's backend confirmation. Internally, the
+confirmation has three states: `null` while a decision is pending, `true` once confirmed, and
+`false` once rejected or absent.
 
-| Member            | Type                                    | Exact derivation                                                                                                                                                                                                                                              |
-| ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isLoading`       | `Signal<boolean>`                       | `provider.isLoading() \|\| (provider.isAuthenticated() && backendConfirmation === null)`. True while the provider initializes, and also while the provider says "signed in" but Convex has not answered yet.                                                  |
-| `isAuthenticated` | `Signal<boolean>`                       | `provider.isAuthenticated() && backendConfirmation === true`. Requires both sides. Stays `true` while `isRefreshing()` is `true`.                                                                                                                             |
-| `isRefreshing`    | `Signal<boolean>`                       | `isAuthenticated() && backendRefreshing`. Can only ever be `true` while `isAuthenticated()` is `true`.                                                                                                                                                        |
-| `error`           | `Signal<Error \| undefined>`            | The most recent of two independently tracked sources — the optional provider-owned `error` signal, and internal token/sync failures — ordered by a shared monotonic sequence so the newer one wins. Normal signed-out outcomes (a `null` token) never set it. |
-| `status`          | `Signal<ConvexAuthStatus>`              | `isLoading()` → `'loading'`; else `isAuthenticated()` → `isRefreshing() ? 'refreshing' : 'authenticated'`; else `'unauthenticated'`.                                                                                                                          |
-| `getAuth`         | `() => { token, decoded } \| undefined` | Delegates to the Convex client. Returns the JWT currently held by the client together with its decoded claims, or `undefined` when no token is set.                                                                                                           |
+| Member            | Type                                    | Exact derivation                                                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isLoading`       | `Signal<boolean>`                       | `provider.isLoading() \|\| (provider.isAuthenticated() && backendConfirmation === null)`. True while the provider initializes, and also while the provider says "signed in" but Convex has not answered yet.                                                     |
+| `isAuthenticated` | `Signal<boolean>`                       | `provider.isAuthenticated() && backendConfirmation === true`. Requires both sides. Stays `true` while `isRefreshing()` is `true`.                                                                                                                                |
+| `isRefreshing`    | `Signal<boolean>`                       | `isAuthenticated() && backendRefreshing`. Can only ever be `true` while `isAuthenticated()` is `true`.                                                                                                                                                           |
+| `error`           | `Signal<Error \| undefined>`            | The most recent of two independently tracked sources: the optional provider-owned `error` signal and internal token and sync failures. A shared monotonic sequence orders them, so the newer one wins. Normal signed-out outcomes (a `null` token) never set it. |
+| `status`          | `Signal<ConvexAuthStatus>`              | If `isLoading()`, then `'loading'`. Otherwise, if `isAuthenticated()`, then `isRefreshing() ? 'refreshing' : 'authenticated'`. Otherwise, `'unauthenticated'`.                                                                                                   |
+| `getAuth`         | `() => { token, decoded } \| undefined` | Delegates to the Convex client. Returns the JWT currently held by the client together with its decoded claims, or `undefined` when no token is set.                                                                                                              |
 
 ### `isAuthenticated` does not flicker during a refresh
 
-Because `isRefreshing()` is gated on `isAuthenticated()`, a refresh never drops the user out of
-the authenticated branch of your template. Content rendered for signed-in users stays mounted;
-you layer a "reconnecting" affordance on top of it rather than swapping the whole view. See
+Because `isRefreshing()` requires `isAuthenticated()`, a refresh never drops the user out of the
+authenticated branch of your template. Content rendered for signed-in users stays mounted. Show a
+"reconnecting" indicator on top of it instead of swapping the whole view. See
 [the auth directives](/auth/directives/) for the `*cvaAuthRefreshing` pattern.
 
 ### `getAuth()` is a snapshot, not a signal
 
-The Convex client emits no token-change events, so `getAuth()` cannot be a signal. Call it on
-demand — typically right before handing the Convex token to an external API. It returns
+The Convex client emits no token-change events, so `getAuth()` cannot be a signal. Call it when
+you need the token, typically right before you pass the Convex token to an external API. It returns
 `undefined` when no token is set, **and during server-side rendering**, where the WebSocket
 client is disabled. Never read it in a `computed()` and expect it to update.
 
 ## State transitions
 
-`provider` is the upstream `ConvexAuthProvider`; "backend" is Convex's confirmation of the
+`provider` is the upstream `ConvexAuthProvider`. "Backend" is Convex's confirmation of the
 current token.
 
 | `provider.isLoading()` | `provider.isAuthenticated()` | Backend                  | `isLoading()` | `isAuthenticated()` | `isRefreshing()` | `status()`          |
@@ -111,22 +113,24 @@ current token.
 
 Notable edges:
 
-- **Sign-in.** `'loading'` → (provider confirms, Convex pending) `'loading'` → `'authenticated'`.
-  There is no intermediate `'authenticated'` before the backend answers.
-- **Token rejected mid-session.** `'authenticated'` → `'refreshing'` → `'authenticated'` when the
-  replacement token is accepted, or → `'unauthenticated'` when it is not.
-- **Sign-out.** Any state → `'unauthenticated'`. The library also clears auth on the Convex
+- **Sign-in.** The status stays `'loading'` while the provider confirms and Convex is pending,
+  then becomes `'authenticated'`. There is no intermediate `'authenticated'` before the backend
+  answers.
+- **Token rejected mid-session.** The status moves from `'authenticated'` to `'refreshing'`. It
+  returns to `'authenticated'` when the replacement token is accepted, or moves to
+  `'unauthenticated'` when it is not.
+- **Sign-out.** Any state moves to `'unauthenticated'`. The library also clears auth on the Convex
   client and resets the refreshing flag.
-- **Context switch.** When the provider exposes `reauthVersion` and it changes, auth setup re-runs:
-  the backend confirmation resets to pending, so `status()` returns to `'loading'` and then settles
-  again. Callbacks from the superseded attempt are ignored. "Changes" means a new value by the
-  signal's equality, so a `computed()` that returns a fresh array re-runs auth every time it
-  re-evaluates — see [Custom auth providers](/auth/custom-provider/).
+- **Context switch.** When the provider exposes `reauthVersion` and its value changes, auth setup
+  re-runs. The backend confirmation resets to pending, so `status()` returns to `'loading'` and then
+  settles again. The library ignores callbacks from the superseded attempt. "Changes" means a new
+  value by the signal's equality. A `computed()` that returns a fresh array therefore re-runs auth
+  every time it re-evaluates. See [Custom auth providers](/auth/custom-provider/).
 
 ## Errors
 
-`error()` is deliberately quiet. A `fetchAccessToken` that resolves to `null` or `undefined` is
-the ordinary signed-out outcome and sets nothing. What does set it:
+Only the sources below set `error()`. A `fetchAccessToken` that resolves to `null` or `undefined` is
+the ordinary signed-out outcome and sets nothing. The sources are:
 
 | Source                                             | Message                                                    |
 | -------------------------------------------------- | ---------------------------------------------------------- |
@@ -134,13 +138,13 @@ the ordinary signed-out outcome and sets nothing. What does set it:
 | Wiring or clearing auth on the Convex client threw | `[convex-angular auth] Convex auth sync failed: <message>` |
 | The provider's optional `error` signal is set      | Mirrored verbatim                                          |
 
-Internal errors are cleared when Convex confirms a token, when a new auth attempt starts, and
-when the provider signs out.
+The library clears internal errors when Convex confirms a token, when a new auth attempt starts,
+and when the provider signs out.
 
 <Aside type="caution">
-  The bundled Clerk and Auth0 adapters swallow a rejected `getToken`/`getAccessTokenSilently` and treat it as signed
-  out, so `error()` stays `undefined` for those. Only a [custom provider](/auth/custom-provider/) surfaces its own
-  token-fetch throw.
+  The bundled Clerk and Auth0 adapters catch a rejected `getToken` or `getAccessTokenSilently` call and treat it as
+  signed out. `error()` therefore stays `undefined` for those adapters. Only a [custom provider](/auth/custom-provider/)
+  reports its own token-fetch throw.
 </Aside>
 
 ## `provideConvexAuth()`
@@ -151,9 +155,9 @@ function provideConvexAuthFromExisting(authProviderType: Type<ConvexAuthProvider
 ```
 
 `provideConvexAuth()` reads a `ConvexAuthProvider` from the `CONVEX_AUTH` token and the client
-from `CONVEX`, then keeps the two in sync. It is **root-only and once-only**, and it validates
-that eagerly at bootstrap through an environment initializer — a misplaced registration fails
-immediately rather than on first use.
+from `CONVEX`, then keeps the two in sync. It is **root-only and once-only**. An environment
+initializer checks both rules eagerly at bootstrap, so a misplaced registration fails immediately
+instead of on first use.
 
 <Aside type="danger" title="Do not register provideConvexAuth() twice">
   `provideClerkAuth()`, `provideAuth0Auth()`, and `provideBetterAuth()` **each already include `provideConvexAuth()`
@@ -161,7 +165,7 @@ immediately rather than on first use.
   throws at bootstrap. The same applies to `provideConvexAuthFromExisting()`, which also includes it.
 </Aside>
 
-A missing or misplaced registration fails with a focused message; each one is quoted, with its cause and fix, in the [error catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector).
+A missing or misplaced registration fails with a specific message. The [error catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector) quotes each one with its cause and fix.
 
 ## Next steps
 

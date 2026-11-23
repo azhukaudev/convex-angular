@@ -13,10 +13,10 @@ The router guards wait for [auth to settle](/auth/overview/) and then decide onc
 typed `CanActivateFn & CanMatchFn`, so the same value works in either slot.
 
 <Aside type="caution" title="Guards are navigation UX, not a security boundary">
-Guards and `allow` run in the browser and only control which routes render. The claims they read are
-decoded client-side, not verified there. Every Convex query, mutation, and action is callable directly
-over the public API, so each one must check `ctx.auth.getUserIdentity()` (and any role or claim) on the
-server. See [Convex auth in functions](https://docs.convex.dev/auth/functions-auth).
+Guards and `allow` run in the browser and control only which routes render. The claims they read are
+decoded client-side, not verified there. Clients can call every Convex query, mutation, and action
+directly over the public API. Each one must therefore check `ctx.auth.getUserIdentity()` and any role or
+claim on the server. See [Convex auth in functions](https://docs.convex.dev/auth/functions-auth).
 
 </Aside>
 
@@ -32,8 +32,8 @@ Requires authentication. It:
 2. Allows navigation when the status is `'authenticated'` **or** `'refreshing'`.
 3. Otherwise redirects to the login route with a `returnUrl` query parameter.
 
-`'refreshing'` counts as authenticated on purpose. It only ever occurs while the user is still
-authenticated, so bouncing to login would visibly sign the user out for a routine recovery.
+`'refreshing'` counts as authenticated on purpose. It occurs only while the user is still
+authenticated. A redirect to login would visibly sign the user out for a routine recovery.
 
 `convexAuthGuard` is exactly `createConvexAuthGuard()` with no options.
 
@@ -43,11 +43,11 @@ authenticated, so bouncing to login would visibly sign the user out for a routin
 const convexUnauthGuard: CanActivateFn & CanMatchFn;
 ```
 
-For routes that only make sense signed out — login, registration, password reset. It waits for
-`'loading'` to clear, allows the navigation when the status is `'unauthenticated'`, and otherwise
-redirects to `authenticatedRoute` (default `'/'`). Note the asymmetry: because only
-`'unauthenticated'` is allowed, a user in the `'refreshing'` state is redirected away, same as a
-fully authenticated one.
+Use it for routes that make sense only for signed-out users, such as login, registration, and
+password reset. It waits for `'loading'` to clear and allows the navigation when the status is
+`'unauthenticated'`. Otherwise, it redirects to `authenticatedRoute`, which defaults to `'/'`. The
+two guards are not symmetric. Because this guard allows only `'unauthenticated'`, it redirects a
+user in the `'refreshing'` state away, the same as a fully authenticated user.
 
 There is no `returnUrl` on this redirect.
 
@@ -66,24 +66,24 @@ interface ConvexAuthGuardOptions {
 | Option           | Type                                                                    | Behavior                                                                                                                                                             |
 | ---------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `allow`          | `(auth: { token: string; claims: Record<string, unknown> }) => boolean` | Extra check run **after** authentication is confirmed, with the current JWT and its decoded claims from `injectAuth().getAuth()`. Return `true` to allow navigation. |
-| `forbiddenRoute` | `string`                                                                | Where authenticated users who fail `allow` are sent. When omitted, the guard returns `false` and navigation is blocked with no redirect.                             |
-| `loginRoute`     | `string`                                                                | Per-guard override of the login route. Resolution order: `options.loginRoute` → `CONVEX_AUTH_GUARD_CONFIG.loginRoute` → `'/login'`.                                  |
+| `forbiddenRoute` | `string`                                                                | Where authenticated users who fail `allow` are sent. When omitted, the guard returns `false` and blocks navigation with no redirect.                                 |
+| `loginRoute`     | `string`                                                                | Per-guard override of the login route. Resolution order: `options.loginRoute`, then `CONVEX_AUTH_GUARD_CONFIG.loginRoute`, then `'/login'`.                          |
 
 ### Claim-gated guards wait through `'refreshing'`
 
-When `allow` is set, the guard's settle condition tightens: it waits until the status is neither
-`'loading'` **nor** `'refreshing'`. A `'refreshing'` status means the server rejected the current
-token, so its claims are exactly the ones you must not trust. Waiting for the replacement
-guarantees `allow` never reads stale claims.
+When `allow` is set, the guard's settle condition is stricter. It waits until the status is
+neither `'loading'` **nor** `'refreshing'`. A `'refreshing'` status means the server rejected the
+current token, so you must not trust its claims. Because the guard waits for the replacement,
+`allow` never reads stale claims.
 
-Guards without `allow` do not wait for a refresh — there are no claims to read, and the user is
+Guards without `allow` do not wait for a refresh. They have no claims to read, and the user is
 still authenticated.
 
 ### A missing snapshot blocks
 
-`allow` runs against `injectAuth().getAuth()`. If that snapshot is `undefined` — no token is set
-on the Convex client — the guard treats the check as failed **even though the status is
-`'authenticated'`**, and redirects to `forbiddenRoute` or blocks. There is no "allow by default"
+`allow` runs against `injectAuth().getAuth()`. If that snapshot is `undefined` because no token is
+set on the Convex client, the guard treats the check as failed **even though the status is
+`'authenticated'`**. It then redirects to `forbiddenRoute` or blocks. There is no "allow by default"
 path when claims cannot be read.
 
 ## `CONVEX_AUTH_GUARD_CONFIG`
@@ -102,7 +102,7 @@ interface ConvexAuthGuardConfig {
 | `loginRoute`         | `'/login'` | `convexAuthGuard` and `createConvexAuthGuard()` when redirecting unauthenticated users. Overridden by `ConvexAuthGuardOptions.loginRoute`. |
 | `authenticatedRoute` | `'/'`      | `convexUnauthGuard` when redirecting already-authenticated users.                                                                          |
 
-The token is optional; omit it entirely to take both defaults.
+The token is optional. Omit it to use both defaults.
 
 ## `returnUrl`
 
@@ -110,15 +110,16 @@ When an unauthenticated user is redirected, the guard parses `loginRoute` into a
 preserves any query parameters already written into that route, and adds `returnUrl` pointing at
 the navigation target.
 
-The captured target is the URL of the in-flight navigation: the final URL after redirects when the
-router has resolved one (which is what `canActivate` sees, matching `RouterStateSnapshot.url`), and
-otherwise the requested URL — `canMatch` runs during recognition, before redirects resolve. Path,
-query parameters, and fragment are all preserved. Read it in your login component and navigate back
-after a successful sign-in.
+The captured target is the URL of the in-flight navigation. When the router has resolved the final
+URL after redirects, the guard captures that URL. It is the URL that `canActivate` sees, and it
+matches `RouterStateSnapshot.url`. Otherwise, the guard captures the requested URL, because
+`canMatch` runs during recognition, before redirects resolve. The guard preserves the path, query
+parameters, and fragment. Read `returnUrl` in your login component and navigate back after a
+successful sign-in.
 
 <Aside type="caution" title="Validate returnUrl before navigating">
 `returnUrl` comes from the URL, so an attacker can control it. Accept it only if it starts with `/` and
-does not start with `//`; otherwise fall back to a fixed route. Then navigate with
+does not start with `//`. Otherwise, fall back to a fixed route. Then navigate with
 `router.navigateByUrl(...)`.
 
 </Aside>
@@ -127,25 +128,25 @@ does not start with `//`; otherwise fall back to a fixed route. Then navigate wi
 
 Both slots work, but they differ in what they prevent:
 
-| Slot          | Effect on failure                                                                                                               |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `canMatch`    | The route does not match at all. `loadComponent` / `loadChildren` is never invoked, so the protected chunk is never downloaded. |
-| `canActivate` | The route matches and its bundle is fetched first; only then is activation blocked.                                             |
+| Slot          | Effect on failure                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `canMatch`    | The route does not match at all. The router never invokes `loadComponent` or `loadChildren`, so it never downloads the protected chunk. |
+| `canActivate` | The route matches and the router fetches its bundle first. Only then does the guard block activation.                                   |
 
 Use `canMatch` for anything lazily loaded. `canActivate` remains appropriate for eagerly declared
 routes and for child routes where you want matching to succeed.
 
 <Aside type="caution" title="Navigation is held indefinitely while status is 'loading'">
 Every guard waits for the first status that is not `'loading'` and takes only that one value. There
-is no timeout and no fallback: while auth is loading, the navigation is **held**, not redirected.
+is no timeout and no fallback. While auth is loading, the navigation is **held**, not redirected.
 
-If your auth provider never settles — a misconfigured SDK, a network stall, a provider whose
-`isLoading` signal stays `true` — the router simply never completes the navigation. The user sees
-the previous view with no error. When diagnosing "clicking the link does nothing", check
-`injectAuth().status()` before suspecting the guard logic.
+If your auth provider never settles, the router never completes the navigation. Causes include a
+misconfigured SDK, a network stall, or a provider whose `isLoading` signal stays `true`. The user
+sees the previous view with no error. If clicking a link does nothing, check
+`injectAuth().status()` before you suspect the guard logic.
 
-Render a loading affordance for the `'loading'` state (see
-[`*cvaAuthLoading`](/auth/directives/)) so the wait is visible rather than silent.
+Render a loading indicator for the `'loading'` state with
+[`*cvaAuthLoading`](/auth/directives/), so the user can see the wait.
 
 </Aside>
 

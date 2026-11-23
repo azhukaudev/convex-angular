@@ -1,15 +1,16 @@
 ---
 title: Mock reference
-description: Complete API reference for convex-angular/testing — MockConvexClient, provideConvexTesting(), the capture types, and the mock's documented limitations.
+description: Complete API reference for convex-angular/testing, covering MockConvexClient, provideConvexTesting(), the capture types, and the mock's documented limitations.
 sidebar:
   order: 3
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-The `convex-angular/testing` entry point exports two pairs of runtime values — `MockConvexClient`/`provideConvexTesting()`
-and `MockConvexAuthProvider`/`provideConvexAuthTesting()` — plus the types each captures. This page covers the
-client pair, shown below; see the [API reference](/reference/#testing) for the complete list.
+The `convex-angular/testing` entry point exports two pairs of runtime values. One pair is `MockConvexClient` and
+`provideConvexTesting()`. The other is `MockConvexAuthProvider` and `provideConvexAuthTesting()`. It also exports the
+types each pair captures. This page covers the client pair, shown below. See the [API reference](/reference/#testing)
+for the complete list.
 
 ```typescript
 import {
@@ -37,8 +38,8 @@ The parameter defaults to a fresh instance:
 function provideConvexTesting(client: MockConvexClient = new MockConvexClient()): Provider[];
 ```
 
-It returns a plain `Provider[]` — **not** `EnvironmentProviders`, unlike `provideConvex()`. That
-makes it usable anywhere a provider array is accepted, including `TestBed.configureTestingModule`,
+It returns a plain `Provider[]`, **not** `EnvironmentProviders` like `provideConvex()`. You can
+therefore use it anywhere a provider array is accepted, including `TestBed.configureTestingModule`,
 a component-level `providers` array, and `Injector.create`.
 
 It registers **only** the `CONVEX` token, pointing at the supplied mock:
@@ -47,12 +48,11 @@ It registers **only** the `CONVEX` token, pointing at the supplied mock:
 [{ provide: CONVEX, useValue: client }]; // the mock is compile-checked against the ConvexClient surface it emulates
 ```
 
-Nothing else that `provideConvex()` registers is included — no SSR configuration, no
+It includes nothing else that `provideConvex()` registers. There is no SSR configuration, no
 `ConvexHttpClient`, no server query loader, no hydration state, and no duplicate-registration guard.
-Helpers inject those services optionally, which is exactly why a bare `CONVEX` token is enough for a
-test. Auth providers (`provideConvexAuth()`, `provideClerkAuth()`, `provideAuth0Auth()`,
-`provideBetterAuth()`) are separate and must be registered yourself if the code under test needs
-them.
+Helpers inject those services optionally, so a bare `CONVEX` token is enough for a test. The auth
+providers `provideConvexAuth()`, `provideClerkAuth()`, `provideAuth0Auth()`, and
+`provideBetterAuth()` are separate. If the code under test needs them, register them yourself.
 
 ## MockConvexClient
 
@@ -76,8 +76,8 @@ interface MockConvexClientOptions {
 
 ### Capture properties
 
-Every array is readonly, ordered oldest first, and **never cleared** — build a fresh
-`MockConvexClient` per test.
+Every array is readonly, ordered oldest first, and **never cleared**. Build a new
+`MockConvexClient` for each test.
 
 | Property                 | Type                          | Contents                                                                                                   |
 | ------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -101,28 +101,29 @@ Every array is readonly, ordered oldest first, and **never cleared** — build a
 | `connectionStateSubscriptions` | `number`  | How many times it called `subscribeToConnectionState()`, including calls a disabled client counted but never registered.                             |
 | `connectionStateUnsubscribes`  | `number`  | How many times it released a connection-state subscription.                                                                                          |
 
-The `client` getter returns the mock's own low-level client object — the same instance every time, so
-`jest.spyOn(convex.client, 'setAuth')` sticks. It exposes exactly four members:
+The `client` getter returns the mock's own low-level client object. It returns the same instance
+every time, so `jest.spyOn(convex.client, 'setAuth')` stays in place. The object exposes exactly four
+members:
 
-| Member                                                                | Behavior                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `localQueryResult(queryName: string, args?: Record<string, unknown>)` | Records the lookup on `localQueryResultCalls`, then reads the warm cache populated by `seedQueryResult()`/`seedQueryError()`; `undefined` on a miss, and **throws** for an entry seeded with `seedQueryError()`, matching the real client. |
-| `setAuth(fetchToken, onChange?, onRefreshChange?)`                    | Pushes a `MockAuthRegistration` onto `authRegistrations`. Registration is configuration — it does not make the client authenticated.                                                                                                       |
-| `clearAuth()`                                                         | Increments `clearAuthCount`, drops the held token, and marks every registration `cleared`.                                                                                                                                                 |
-| `hasAuth()`                                                           | Increments `hasAuthCount` and reports whether a **token** is held — that is, whether `seedAuth()` gave it one that has not been cleared.                                                                                                   |
+| Member                                                                | Behavior                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `localQueryResult(queryName: string, args?: Record<string, unknown>)` | Records the lookup on `localQueryResultCalls`, then reads the warm cache populated by `seedQueryResult()`/`seedQueryError()`. Returns `undefined` on a miss, and **throws** for an entry seeded with `seedQueryError()`, matching the real client. |
+| `setAuth(fetchToken, onChange?, onRefreshChange?)`                    | Pushes a `MockAuthRegistration` onto `authRegistrations`. Registration is configuration. It does not make the client authenticated.                                                                                                                |
+| `clearAuth()`                                                         | Increments `clearAuthCount`, drops the held token, and marks every registration `cleared`.                                                                                                                                                         |
+| `hasAuth()`                                                           | Increments `hasAuthCount` and reports whether a **token** is held, that is, whether `seedAuth()` gave it one that has not been cleared.                                                                                                            |
 
 ### Test-driving methods
 
-| Method                                                                               | Returns                                  | Purpose                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lastQuerySubscription()`                                                            | `MockQuerySubscription \| undefined`     | The most recent live-query subscription, if any.                                                                                                                                                                                                                                                                                                                  |
-| `lastPaginatedSubscription()`                                                        | `MockPaginatedSubscription \| undefined` | The most recent paginated subscription, if any.                                                                                                                                                                                                                                                                                                                   |
-| `lastAuthRegistration()`                                                             | `MockAuthRegistration \| undefined`      | The most recent auth registration, if any.                                                                                                                                                                                                                                                                                                                        |
-| `requireLastAuthRegistration()`                                                      | `MockAuthRegistration`                   | The most recent auth registration; throws when `setAuth` was never called, so you can drive the handshake without narrowing.                                                                                                                                                                                                                                      |
-| `seedQueryResult(queryName: string, args: Record<string, unknown>, result: unknown)` | `void`                                   | Pre-seed the warm local cache consulted by `injectQuery`/`injectQueries` before their subscription delivers.                                                                                                                                                                                                                                                      |
-| `seedQueryError(queryName: string, args: Record<string, unknown>, error: Error)`     | `void`                                   | Pre-seed the warm local cache with a failed result. `injectQuery`/`injectQueries` treat it like a cache miss — they still open a live subscription and stay `'pending'` until you drive delivery with `emitError()` — while the one-shot `query()` rejects with it immediately, without opening a subscription; `client.localQueryResult()` throws it either way. |
-| `seedAuth(auth: { token, decoded } \| undefined)`                                    | `void`                                   | Give the client a token. The single source of current auth: it drives both `getAuth()` and `client.hasAuth()`.                                                                                                                                                                                                                                                    |
-| `setConnectionState(state: Partial<ConnectionState>)`                                | `void`                                   | Shallow-merge into the current state and push it to every connection-state listener.                                                                                                                                                                                                                                                                              |
+| Method                                                                               | Returns                                  | Purpose                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lastQuerySubscription()`                                                            | `MockQuerySubscription \| undefined`     | The most recent live-query subscription, if any.                                                                                                                                                                                                                                                                                                          |
+| `lastPaginatedSubscription()`                                                        | `MockPaginatedSubscription \| undefined` | The most recent paginated subscription, if any.                                                                                                                                                                                                                                                                                                           |
+| `lastAuthRegistration()`                                                             | `MockAuthRegistration \| undefined`      | The most recent auth registration, if any.                                                                                                                                                                                                                                                                                                                |
+| `requireLastAuthRegistration()`                                                      | `MockAuthRegistration`                   | The most recent auth registration. Throws when `setAuth` was never called, so you can drive the handshake without narrowing.                                                                                                                                                                                                                              |
+| `seedQueryResult(queryName: string, args: Record<string, unknown>, result: unknown)` | `void`                                   | Pre-seed the warm local cache consulted by `injectQuery`/`injectQueries` before their subscription delivers.                                                                                                                                                                                                                                              |
+| `seedQueryError(queryName: string, args: Record<string, unknown>, error: Error)`     | `void`                                   | Pre-seed the warm local cache with a failed result. `injectQuery`/`injectQueries` treat it like a cache miss. They still open a live subscription and stay `'pending'` until you drive delivery with `emitError()`. The one-shot `query()` rejects with it immediately, without opening a subscription. `client.localQueryResult()` throws it either way. |
+| `seedAuth(auth: { token, decoded } \| undefined)`                                    | `void`                                   | Give the client a token. The single source of current auth: it drives both `getAuth()` and `client.hasAuth()`.                                                                                                                                                                                                                                            |
+| `setConnectionState(state: Partial<ConnectionState>)`                                | `void`                                   | Shallow-merge into the current state and push it to every connection-state listener.                                                                                                                                                                                                                                                                      |
 
 ### ConvexClient surface
 
@@ -161,42 +162,43 @@ subscribeToConnectionState(listener: (state: ConnectionState) => void): () => vo
 close(): Promise<void>;
 ```
 
-Behavior worth knowing:
+These details of the mock's behavior matter in tests:
 
 - Both subscription methods return an unsubscribe function that flips the capture's `unsubscribed`
-  flag and increments its `unsubscribeCount`. When `disabled` is true the call still succeeds and
-  still returns a callable no-op unsubscribe — the subscription is simply never established, and a
-  `MockRefusedSubscription` is recorded instead of a capture.
-- Both subscription methods validate `args` the way the real client does, before capturing anything: a value that is
-  not a Convex value (a `Set`, a `Map`, a `Date`, a class instance, an `undefined` inside an array, a field name that
-  starts with `$`) throws, and no subscription is recorded. A `disabled` mock accepts any args, because the real
-  disabled client returns before reading them.
-- `mutation()` and `action()` return a promise that only the corresponding capture's `resolve` /
-  `reject` settles. Only `mutation()` takes an options argument, matching the real client;
-  `injectMutation()` always passes `{ optimisticUpdate }` there (the property is `undefined` when no
-  optimistic update was configured) and it is recorded on `MockCallableCall.options`. An action's
-  `options` is therefore always `undefined`. The mock records the object but never runs an optimistic
-  update — there is no local store for one to write into. When `disabled` is true, both reject with
-  `Error('ConvexClient is disabled')` instead of capturing the call, matching the real client.
-  Otherwise both validate `args` the way the subscription methods do (missing args count as `{}`, as in the real
-  client) and, for a value that is not a Convex value, reject with the real client's error and capture nothing —
-  a rejection rather than a throw, because the real methods are `async`.
+  flag and increments its `unsubscribeCount`. When `disabled` is true, the call still succeeds and
+  still returns a callable no-op unsubscribe. The mock never establishes the subscription, and
+  records a `MockRefusedSubscription` instead of a capture.
+- Both subscription methods validate `args` the way the real client does, before they capture anything. A value
+  that is not a Convex value throws, and the mock records no subscription. Such values include a `Set`, a `Map`, a
+  `Date`, a class instance, an `undefined` inside an array, and a field name that starts with `$`. A `disabled` mock
+  accepts any args, because the real disabled client returns before reading them.
+- `mutation()` and `action()` return a promise that only the corresponding capture's `resolve` or
+  `reject` settles. Only `mutation()` takes an options argument, matching the real client.
+  `injectMutation()` always passes `{ optimisticUpdate }` there, and the mock records it on
+  `MockCallableCall.options`. The property is `undefined` when no optimistic update was configured.
+  An action's `options` is therefore always `undefined`. The mock records the object but never runs
+  an optimistic update, because there is no local store for one to write into. When `disabled` is
+  true, both reject with `Error('ConvexClient is disabled')` instead of capturing the call, matching
+  the real client. Otherwise both validate `args` the way the subscription methods do. Missing args
+  count as `{}`, as in the real client. For a value that is not a Convex value, both reject with the
+  real client's error and capture nothing. They reject rather than throw because the real methods
+  are `async`.
 - `query()` is the one-shot read used by code that injects the client directly, and it follows the
   real client down both paths. Every call records the lookup on `localQueryResultCalls`. On a warm-cache
-  **hit** (seeded by `seedQueryResult()`) it resolves immediately and opens no subscription. On a
-  warm-cache entry seeded with `seedQueryError()` it **rejects** immediately with that error, also
-  without opening a subscription. On a **miss** it falls back to `onUpdate` — so the call appears in
-  `querySubscriptions` and the promise stays pending until that subscription's `emit()` or
-  `emitError()` settles it, at which point the read unsubscribes (`unsubscribeCount` becomes `1`). It
-  never resolves `undefined` for a miss. When `disabled` is true it rejects with
+  **hit** seeded by `seedQueryResult()`, it resolves immediately and opens no subscription. On a
+  warm-cache entry seeded with `seedQueryError()`, it **rejects** immediately with that error, also
+  without opening a subscription. On a **miss**, it falls back to `onUpdate`. The call then appears in
+  `querySubscriptions`, and the promise stays pending until that subscription's `emit()` or
+  `emitError()` settles it. At that point the read unsubscribes, and `unsubscribeCount` becomes `1`.
+  It never resolves `undefined` for a miss. When `disabled` is true, it rejects with
   `Error('ConvexClient is disabled')` before any of these paths.
-- `getAuth()` returns whatever `seedAuth()` last gave the client, or `undefined` — including when
-  `disabled` is true, where the real client has no auth state at all.
+- `getAuth()` returns whatever `seedAuth()` last gave the client, or `undefined`. That holds when
+  `disabled` is true as well, where the real client has no auth state at all.
 - `connectionState()` increments `connectionStateReads` **before** throwing
-  `Error('ConvexClient is disabled')` when `disabled` is true, so a test can prove code under test
-  never even attempted the read.
+  `Error('ConvexClient is disabled')` when `disabled` is true. A test can therefore prove that the
+  code under test never attempted the read.
 - `subscribeToConnectionState()` increments `connectionStateSubscriptions` and returns an unsubscribe
-  that removes just that listener and increments `connectionStateUnsubscribes`. A disabled client
+  that removes only that listener and increments `connectionStateUnsubscribes`. A disabled client
   counts the attempt but never registers the listener, so it never unsubscribes either.
 - `close()` resolves immediately.
 
@@ -260,12 +262,12 @@ interface MockPaginatedSubscription {
 }
 ```
 
-`emit` takes the client-shaped paginated result, not the server `PaginationResult` — see
+`emit` takes the client-shaped paginated result, not the server `PaginationResult`. See
 [Driving state](/testing/driving-state/#paginated-pages).
 
-`emit` / `emitError` are gated on unsubscribe, exactly as the real client is, and are what you want
-in every ordinary test. `emitAfterUnsubscribe` / `emitErrorAfterUnsubscribe` invoke the retired
-callback directly, which the real client can never do — see
+`emit` and `emitError` stop delivering after unsubscribe, exactly as the real client does. Use them
+in every ordinary test. `emitAfterUnsubscribe` and `emitErrorAfterUnsubscribe` invoke the retired
+callback directly. The real client can never do that. See
 [Emitting after unsubscribe](/testing/driving-state/#emitting-after-unsubscribe).
 
 ### MockCallableCall
@@ -289,8 +291,9 @@ interface MockCallableCall {
 
 ### MockAuthRegistration
 
-One entry per `client.setAuth` call. The real client owns the token lifecycle and calls back into
-the code under test; this is the handle for driving that side of the conversation.
+The mock records one entry per `client.setAuth` call. The real client owns the token lifecycle and
+calls back into the code under test. A registration is the handle for driving that side of the
+exchange.
 
 ```typescript
 interface MockAuthRegistration {
@@ -306,13 +309,13 @@ interface MockAuthRegistration {
 ```
 
 Registering is configuration, not authentication. A registration does **not** make
-`client.hasAuth()` true and does not populate `getAuth()`; only `seedAuth()` does, because the real
-`hasAuth()` reports whether a token is held, not whether a fetcher was installed.
+`client.hasAuth()` true and does not populate `getAuth()`. Only `seedAuth()` does both, because the
+real `hasAuth()` reports whether a token is held, not whether a fetcher was installed.
 
-`cleared` records that `clearAuth()` ran and nothing more. It does not silence the registration:
-the real `clearAuth` drops the token without tearing down the authentication manager's
-configuration, so a cleared registration can still call back, and this mock lets it. Whatever
-ignores that late callback has to be the code under test's own generation guard.
+`cleared` records that `clearAuth()` ran and nothing more. It does not stop the registration. The
+real `clearAuth` drops the token without tearing down the authentication manager's configuration,
+so a cleared registration can still call back, and this mock allows it. Only the code under test's
+own generation guard can ignore that late callback.
 
 ### MockRefusedSubscription
 
@@ -327,10 +330,10 @@ interface MockRefusedSubscription {
 }
 ```
 
-Only a `{ disabled: true }` mock records these. Nothing is rejected and nothing throws: the
-subscribe call succeeds and returns a no-op unsubscribe, as the real disabled client does, and the
-subscription is simply never established. Recording it turns "no subscription exists" into positive
-evidence about what was asked for and skipped.
+Only a `{ disabled: true }` mock records these. Nothing rejects and nothing throws. The subscribe
+call succeeds and returns a no-op unsubscribe, as the real disabled client does, and the mock never
+establishes the subscription. The record gives a test positive evidence of what the code asked for
+and the mock skipped, instead of only "no subscription exists".
 
 ### MockLocalQueryResultCall
 
@@ -343,15 +346,15 @@ interface MockLocalQueryResultCall {
 }
 ```
 
-Recorded for both routes into the warm cache: the `client.localQueryResult` lookups the query
-helpers make before their subscription delivers, and the one-shot `convex.query()` calls made by
-code that injects the client directly.
+The mock records both routes into the warm cache. One route is the `client.localQueryResult`
+lookups that the query helpers make before their subscription delivers. The other is the one-shot
+`convex.query()` calls made by code that injects the client directly.
 
 ## Fault injection
 
-Some failures have no knob because they are failures of the client itself, not outcomes it reports —
-`client.setAuth` throwing, `client.hasAuth` throwing. The mock does not grow an option for each of
-them. Spy on the mock's own client object instead:
+Some failures have no option because they are failures of the client itself, not outcomes it
+reports. Examples are `client.setAuth` throwing and `client.hasAuth` throwing. The mock does not add
+an option for each of them. Spy on the mock's own client object instead:
 
 ```typescript
 jest.spyOn(convex.client, 'setAuth').mockImplementation(() => {
@@ -359,55 +362,54 @@ jest.spyOn(convex.client, 'setAuth').mockImplementation(() => {
 });
 ```
 
-`convex.client` returns the same object on every access, so the spy stays armed for the code under
-test. This is the supported approach — do **not** hand-roll a replacement `ConvexClient` fake to
-reach one error path, because the replacement stops tracking the mock as it changes and quietly
-diverges from what the helpers actually call.
+`convex.client` returns the same object on every access, so the spy stays active for the code under
+test. Spying is the supported approach. Do **not** hand-roll a replacement `ConvexClient` fake to
+reach one error path. The replacement does not follow later changes to the mock, and drifts away
+from what the helpers call.
 
-The one prerequisite: `convex.client` throws while `disabled` is true, so a disabled mock cannot be
-spied on at all.
+There is one prerequisite. `convex.client` throws while `disabled` is true, so you cannot spy on a
+disabled mock at all.
 
 ## Limitations
 
-The mock is deliberately a thin, honest stand-in. Where it does not reproduce the real client, it
-says so rather than pretending.
+The mock is deliberately thin. This section lists where it does not reproduce the real client.
 
 <Aside type="caution">
-  **No hydration or TransferState emulation.** `provideConvexTesting()` registers only the `CONVEX` token, so none of
-  the SSR services `provideConvex()` sets up (the SSR config, the `ConvexHttpClient`, the server query loader, the
-  hydration state) exist in a testing injector. Server-render fetching and hydration take a different path through the
-  helpers than anything the mock can exercise. The `{ disabled: true }` mock covers the disabled-client branches; it
+  **No hydration or TransferState emulation.** `provideConvexTesting()` registers only the `CONVEX` token. None of the
+  SSR services that `provideConvex()` sets up exist in a testing injector: the SSR config, the `ConvexHttpClient`, the
+  server query loader, and the hydration state. Server-render fetching and hydration take a different path through the
+  helpers than anything the mock can exercise. The `{ disabled: true }` mock covers the disabled-client branches. It
   does not cover transfer-and-hydrate.
 </Aside>
 
 <Aside type="caution">
-  **The auth surface is a conversation, not a state machine.** The mock captures `setAuth` and lets you answer as Convex
-  would, but it decides nothing itself: it never calls `fetchToken` on its own, never validates a token, and never flips
-  `setAuthenticated` for you. A registration is inert until the test drives it. You still supply the identity side —
-  `provideConvexAuthTesting()` registers a `MockConvexAuthProvider` you drive in one call (a custom `ConvexAuthProvider`
-  behind `CONVEX_AUTH` plus `provideConvexAuth()` remains valid for unusual shapes) — because `provideConvexTesting()`
-  registers none of it. See [Authentication](/testing/driving-state/#authentication).
+  **The mock records the auth exchange but decides nothing.** The mock captures `setAuth` and lets you answer as Convex
+  would. It never calls `fetchToken` on its own, never validates a token, and never flips `setAuthenticated` for you. A
+  registration does nothing until the test drives it. You still supply the identity side, because
+  `provideConvexTesting()` registers none of it. `provideConvexAuthTesting()` registers a `MockConvexAuthProvider` that
+  you drive, in one call. For unusual shapes, a custom `ConvexAuthProvider` behind `CONVEX_AUTH` plus
+  `provideConvexAuth()` remains valid. See [Authentication](/testing/driving-state/#authentication).
 </Aside>
 
 <Aside type="note">
   The warm cache is keyed the way the real client keys it: the query name plus
-  `JSON.stringify(convexToJson(args))`. `convexToJson` sorts object keys and skips fields set to `undefined`, so
-  `{ a: 1, b: 2 }`, `{ b: 2, a: 1 }` and `{ a: 1, b: 2, c: undefined }` find the same entry, while `BigInt(1)` and
-  `1`, or two different byte buffers, stay apart. `seedQueryResult()` and `seedQueryError()` throw for args that are
-  not Convex values, as the real client's lookup does.
+  `JSON.stringify(convexToJson(args))`. `convexToJson` sorts object keys and skips fields set to `undefined`. As a
+  result, `{ a: 1, b: 2 }`, `{ b: 2, a: 1 }`, and `{ a: 1, b: 2, c: undefined }` find the same entry. `BigInt(1)` and
+  `1` stay apart, and so do two different byte buffers. `seedQueryResult()` and `seedQueryError()` throw for args that
+  are not Convex values, as the real client's lookup does.
 </Aside>
 
 <Aside type="caution">
-  The mock does not replay `seedQueryResult()` / `seedQueryError()` entries to new listeners. The real client replays a
-  cached value (or error) to a fresh listener on the next macrotask, so a warm-cache query reaches `'success'` and fires
-  `onSuccess` without a server update. With the mock the query stays `'pending'` until the test calls `emit()` or
+  The mock does not replay `seedQueryResult()` or `seedQueryError()` entries to new listeners. The real client replays a
+  cached value or error to a new listener on the next macrotask, so a warm-cache query reaches `'success'` and fires
+  `onSuccess` without a server update. With the mock, the query stays `'pending'` until the test calls `emit()` or
   `emitError()`.
 </Aside>
 
 <Aside type="tip">
-  These gaps are about fidelity to the real client, not about the mock being incomplete for ordinary component tests.
-  Query results (apart from the warm-cache replay above), errors, pagination, mutation and action settlement, auth
-  registration and token exchange, connection state, and the disabled-subscription path all behave as the live client
-  does — including the contract that nothing is delivered after unsubscribe, and that `hasAuth()` tracks a held token
-  rather than a registered fetcher.
+  These gaps concern fidelity to the real client. The mock is complete for ordinary component tests. The following all
+  behave as the live client does: query results apart from the warm-cache replay above, errors, pagination, mutation and
+  action settlement, auth registration and token exchange, connection state, and the disabled-subscription path. That
+  includes the contract that nothing is delivered after unsubscribe, and that `hasAuth()` tracks a held token rather
+  than a registered fetcher.
 </Aside>

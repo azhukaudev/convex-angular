@@ -9,9 +9,9 @@ import { Aside, Code } from '@astrojs/starlight/components';
 
 import optimisticExample from '../../../examples/queries-paginated-optimistic-updates.ts?raw';
 
-A mutation's `optimisticUpdate` receives an `OptimisticLocalStore`, and rewriting paginated
-query results through it by hand is fiddly: pages are separate cached query results keyed by
-their own `paginationOpts`, and each has to be found and rewritten individually.
+A mutation's `optimisticUpdate` receives an `OptimisticLocalStore`. Rewriting paginated query
+results through that store by hand is tedious. Each page is a separate cached query result keyed
+by its own `paginationOpts`, so you have to find and rewrite each page on its own.
 `convex-angular` ships five helpers that do that work.
 
 | Helper                                      | Purpose                                                                 |
@@ -24,13 +24,13 @@ their own `paginationOpts`, and each has to be found and rewritten individually.
 
 <Aside type="danger">
   **Two different calling conventions.** `optimisticallyUpdateValueInPaginatedQuery` takes **positional** arguments. The
-  three insert helpers take a **single options object**. This trips people up constantly — the parameter name for the
-  store even differs (`localStore` positionally, `localQueryStore` in the options object).
+  three insert helpers take a **single options object**. This difference often causes mistakes. Even the store parameter
+  has a different name: `localStore` in the positional form, and `localQueryStore` in the options object.
 </Aside>
 
 <Code code={optimisticExample} lang="ts" title="optimistic-todos.component.ts" />
 
-## `optimisticallyUpdateValueInPaginatedQuery` — positional
+## `optimisticallyUpdateValueInPaginatedQuery` takes positional arguments
 
 ```ts
 function optimisticallyUpdateValueInPaginatedQuery<Query extends PaginatedQueryReference>(
@@ -48,11 +48,11 @@ function optimisticallyUpdateValueInPaginatedQuery<Query extends PaginatedQueryR
 | 3        | `args`        | `PaginatedQueryArgs<Query>` | Exact non-pagination arguments. Cached pages whose args do not match are skipped.          |
 | 4        | `updateValue` | `(item) => item`            | Called for every item on every matching page. Return the item unchanged to leave it alone. |
 
-`args` here is an **exact** match on the query's non-pagination arguments, not a partial one:
-every cached page is compared by serializing its args with `paginationOpts` stripped. Use
+`args` here is an **exact** match on the query's non-pagination arguments, not a partial one.
+The helper compares every cached page by serializing its args with `paginationOpts` stripped. Use
 `{}` for a query whose only argument is `paginationOpts`.
 
-## `insertAtTop` — options object
+## `insertAtTop` takes an options object
 
 ```ts
 function insertAtTop<Query extends PaginatedQueryReference>(options: {
@@ -63,10 +63,10 @@ function insertAtTop<Query extends PaginatedQueryReference>(options: {
 }): void;
 ```
 
-Prepends `item` to the page whose `paginationOpts.cursor === null` — the first page. Use it
-for feeds sorted newest-first.
+Prepends `item` to the first page, which is the page whose `paginationOpts.cursor === null`.
+Use it for feeds sorted newest-first.
 
-## `insertAtBottomIfLoaded` — options object
+## `insertAtBottomIfLoaded` takes an options object
 
 ```ts
 function insertAtBottomIfLoaded<Query extends PaginatedQueryReference>(options: {
@@ -77,11 +77,11 @@ function insertAtBottomIfLoaded<Query extends PaginatedQueryReference>(options: 
 }): void;
 ```
 
-Appends `item` to the final page — the one whose value has `isDone === true`. If the user has
-not paged to the end, the final page is not in the local store and the call does nothing,
-which is correct: the item will simply appear when they eventually scroll there.
+Appends `item` to the final page, which is the page whose value has `isDone === true`. If the
+user has not paged to the end, the final page is not in the local store, and the call does
+nothing. That outcome is correct, because the item appears when the user scrolls there.
 
-## `insertAtPosition` — options object
+## `insertAtPosition` takes an options object
 
 ```ts
 function insertAtPosition<Query extends PaginatedQueryReference>(options: {
@@ -103,22 +103,22 @@ function insertAtPosition<Query extends PaginatedQueryReference>(options: {
 | `localQueryStore` | `OptimisticLocalStore`               | —                | The store handed to `optimisticUpdate`.                            |
 | `item`            | `PaginatedQueryItem<Query>`          | —                | The item to insert.                                                |
 
-It groups cached pages by their pagination stream, sorts the loaded pages by their first
-item's key, and places `item` into the page that would contain it — falling back to
-prepending on the first page or appending on the final page when the key sorts outside the
-loaded range.
+`insertAtPosition` groups cached pages by their pagination stream, sorts the loaded pages by
+their first item's key, and places `item` into the page that would contain it. When the key
+sorts outside the loaded range, it prepends to the first page or appends to the final page
+instead.
 
 ### `sortKeyFromItem` must reproduce the server ordering exactly
 
 <Aside type="caution">
-`insertAtPosition` derives page boundaries by comparing keys produced by your callback. If
-the callback disagrees with the server query's `order()`/index ordering — even only for ties
-— the optimistic item lands in the wrong page or at the wrong offset, and the UI visibly
-jumps when the real result arrives.
+`insertAtPosition` derives page boundaries by comparing keys produced by your callback. The
+callback can disagree with the ordering of the server query's `order()` or index, even only for
+ties. Then the optimistic item goes into the wrong page or at the wrong offset, and the UI
+visibly jumps when the real result arrives.
 
 Always end the key with a **stable tie-breaker** such as `_creationTime`. Two items with an
-equal `priority` and no tie-breaker have no defined relative order, and the optimistic
-placement becomes a coin flip.
+equal `priority` and no tie-breaker have no defined relative order, so the optimistic
+placement is unpredictable.
 
 </Aside>
 
@@ -131,8 +131,8 @@ function sortByField<Item extends Record<string, Value>>(
 ```
 
 Builds the callback from one or more field names. Pass them in the same order the server
-query sorts by, ending with the tie-breaker. A single field yields that field's value; two or
-more yield an array, which `compareValues` compares lexicographically.
+query sorts by, ending with the tie-breaker. A single field yields that field's value. Two or
+more fields yield an array, which `compareValues` compares lexicographically.
 
 ```ts
 sortKeyFromItem: sortByField<Pick<Todo, 'priority' | '_creationTime'>>('priority', '_creationTime');
@@ -151,9 +151,9 @@ not in the local store:
 | `optimisticallyUpdateValueInPaginatedQuery` | no cached page matches `args`, or a matching entry has no `page` array                                                                                                                                                                        |
 
 <Aside type="tip">
-  Nothing throws and nothing is logged. If an optimistic insert appears to do nothing, the first thing to check is
-  whether the boundary page it targets is actually loaded — for example, calling `insertAtBottomIfLoaded` on a list the
-  user has never scrolled to the end of.
+  Nothing throws and nothing is logged. If an optimistic insert appears to do nothing, first check whether the boundary
+  page it targets is loaded. For example, `insertAtBottomIfLoaded` does nothing on a list that the user has never
+  scrolled to the end of.
 </Aside>
 
 ## Related

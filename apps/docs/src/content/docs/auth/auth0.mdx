@@ -11,7 +11,7 @@ import auth0Example from '../../../examples/auth-auth0.ts?raw';
 
 `convex-angular` has no dependency on `@auth0/auth0-angular`. You write a small service that
 exposes Auth0's state as signals, register it under the `AUTH0_AUTH` token, and
-`provideAuth0Auth()` bridges it to Convex.
+`provideAuth0Auth()` connects it to Convex.
 
 ## `Auth0AuthProvider`
 
@@ -33,7 +33,7 @@ interface Auth0AuthProvider {
 
 <Aside type="caution" title="Return the id token, not the access token">
   Convex validates the **OIDC id token**. Call Auth0's `getAccessTokenSilently` with `detailedResponse: true` and return
-  `response?.id_token ?? null`. Returning the opaque access token produces a token Convex will reject.
+  `response?.id_token ?? null`. If you return the opaque access token, Convex rejects it.
 </Aside>
 
 ## `AUTH0_AUTH`
@@ -52,13 +52,14 @@ singleton instead of constructing a second instance.
 function provideAuth0Auth(): EnvironmentProviders;
 ```
 
-It registers a `CONVEX_AUTH` factory that adapts `AUTH0_AUTH`, and then `provideConvexAuth()`.
+`provideAuth0Auth()` registers a `CONVEX_AUTH` factory that adapts `AUTH0_AUTH`, and then includes `provideConvexAuth()`.
 
 <Aside type="danger" title="provideAuth0Auth() already includes provideConvexAuth()">
-  Do not add `provideConvexAuth()` (or `provideConvexAuthFromExisting()`) next to it — two registrations in the same
-  injector throw at bootstrap. All auth providers are root-only and once-only, validated eagerly during bootstrap. See
-  [the error catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector) for the
-  exact messages.
+  Do not add `provideConvexAuth()` or `provideConvexAuthFromExisting()` next to it. Two registrations in the same
+  injector throw at bootstrap. All auth providers are root-only and once-only, and the library validates them eagerly
+  during bootstrap. See [the error
+  catalogue](/reference/errors/#provideconvexauth-registered-more-than-once-in-the-same-injector) for the exact
+  messages.
 </Aside>
 
 ## Token fetching
@@ -71,22 +72,22 @@ It registers a `CONVEX_AUTH` factory that adapts `AUTH0_AUTH`, and then `provide
 | `forceRefreshToken: true`  | `getAccessTokenSilently({ cacheMode: 'off' })` |
 
 Unlike [the Clerk adapter](/auth/clerk/), there is **no `reauthVersion`**. Auth0 has no
-equivalent of a session or organization identity that the adapter can watch, so auth setup re-runs
-only when `isLoading` or `isAuthenticated` change. If your application needs to force a re-auth on
-some other signal, implement a [custom provider](/auth/custom-provider/) and expose your own
-`reauthVersion`.
+equivalent of a session or organization identity that the adapter can watch. Auth setup therefore
+re-runs only when `isLoading` or `isAuthenticated` changes. To force a re-auth on some other signal,
+implement a [custom provider](/auth/custom-provider/) and expose your own `reauthVersion`.
 
 <Aside type="caution" title="Rejections are swallowed">
-  A `getAccessTokenSilently` that rejects — for example an expired SSO session throwing `login_required` — is caught and
-  turned into `null`, the signed-out outcome. It is **not** reported as an auth error, so `injectAuth().error()` stays
-  `undefined`. Surface those failures yourself through the optional `error` signal if you need them.
+  The adapter catches a `getAccessTokenSilently` call that rejects and turns it into `null`, the signed-out outcome. An
+  expired SSO session that throws `login_required` is one example. The adapter does **not** report the rejection as an
+  auth error, so `injectAuth().error()` stays `undefined`. If you need those failures, report them yourself through the
+  optional `error` signal.
 </Aside>
 
 ## Example
 
 <Code code={auth0Example} lang="ts" title="auth0-auth.service.ts + app.config.ts" />
 
-In your application, `inject(AuthService)` from `@auth0/auth0-angular` replaces `inject(AUTH0_SDK)`; bridge its Observables with `toSignal(...)` and `firstValueFrom(...)` as above, because awaiting an Observable directly yields the Observable itself, not the token.
+In your application, `inject(AuthService)` from `@auth0/auth0-angular` replaces `inject(AUTH0_SDK)`. Convert its Observables with `toSignal(...)` and `firstValueFrom(...)` as the example does. Awaiting an Observable directly returns the Observable itself, not the token.
 
 Then read the state with [`injectAuth()`](/auth/overview/), gate templates with
 [the auth directives](/auth/directives/), and protect routes with

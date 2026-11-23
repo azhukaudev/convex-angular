@@ -31,9 +31,9 @@ interface InjectConvexOptions {
 | ------------------- | --------------------- | --------------------------------------------------------------------------------------- |
 | `options.injectRef` | `EnvironmentInjector` | Resolve the client from an explicit injector when calling outside an injection context. |
 
-The return value is the `ConvexClient` from `convex/browser` — the same instance every helper in this
-library uses, not a wrapper. Its full API is available: `query`, `mutation`, `action`, `onUpdate`,
-`connectionState`, and the underlying `client` (a `BaseConvexClient`).
+The return value is the `ConvexClient` from `convex/browser`. It is the same instance that every
+helper in this library uses, not a wrapper. Its full API is available: `query`, `mutation`, `action`,
+`onUpdate`, `connectionState`, and the underlying `client`, a `BaseConvexClient`.
 
 ## Usage
 
@@ -41,22 +41,22 @@ library uses, not a wrapper. Its full API is available: `query`, `mutation`, `ac
 
 <Aside type="tip">
   Prefer `injectQuery()`, `injectMutation()`, and `injectAction()` in components. They give you Signals, reactive
-  arguments, stale-result guards, and automatic teardown. Reach for `injectConvex()` when you genuinely need the
-  imperative client.
+  arguments, stale-result guards, and automatic teardown. Use `injectConvex()` when you need the imperative client.
 </Aside>
 
 ## Lifetime
 
-The client is created by `provideConvex()` and closed automatically when the owning injector is
-destroyed. Do not call `close()` on it yourself — the rest of the application shares the instance.
+`provideConvex()` creates the client. The library closes it automatically when the owning injector
+is destroyed. Do not call `close()` on it yourself, because the rest of the application shares the
+instance.
 
 ## Errors
 
-`injectConvex()` throws a focused setup error when `provideConvex()` was never called, instead of Angular's generic `NullInjectorError`: [Could not find `CONVEX`](/reference/errors/#could-not-find-convex). Calling it outside an injection context without an `injectRef` throws [the injection-context error](/reference/errors/#called-outside-an-injection-context).
+If `provideConvex()` was never called, `injectConvex()` throws a focused setup error, [Could not find `CONVEX`](/reference/errors/#could-not-find-convex), instead of Angular's generic `NullInjectorError`. Calling it outside an injection context without an `injectRef` throws [the injection-context error](/reference/errors/#called-outside-an-injection-context).
 
 ## Server-side rendering
 
-During a server render the client is constructed with `disabled: true`. Direct calls to
+During a server render, `provideConvex()` constructs the client with `disabled: true`. Direct calls to
 `convex.query()`, `convex.mutation()`, and `convex.action()` return a promise that rejects with `ConvexClient is disabled` ([details](/reference/errors/#convexclient-is-disabled)).
 
 `convex.onUpdate()` registration is a no-op there, and the `convex.client` getter throws. Check
@@ -69,8 +69,8 @@ During a server render the client is constructed with `disabled: true`. Direct c
 const CONVEX: InjectionToken<ConvexClient>;
 ```
 
-The injection token `provideConvex()` registers the client under. `injectConvex()` reads it, and you
-can inject it directly when you want plain Angular DI semantics:
+`provideConvex()` registers the client under this injection token. `injectConvex()` reads it. To
+get plain Angular DI semantics, inject the token directly:
 
 ```typescript
 import { inject } from '@angular/core';
@@ -81,12 +81,11 @@ export class TodoService {
 }
 ```
 
-The difference is only in the failure mode: `inject(CONVEX)` produces Angular's standard
-`NullInjectorError` when the provider is missing, while `injectConvex()` produces the focused message
-above. The token is also the seam to override in tests — `provideConvexTesting()` registers a
-`MockConvexClient` under it.
+The only difference is the failure mode. When the provider is missing, `inject(CONVEX)` produces
+Angular's standard `NullInjectorError`, and `injectConvex()` produces the focused message above. In
+tests, override the token. `provideConvexTesting()` registers a `MockConvexClient` under it.
 
 ## Related
 
-- [Connection state](/reference/connection-state/) — observe the client's WebSocket connectivity.
-- [Server-side rendering](/ssr/overview/) — what the client does during a server render.
+- [Connection state](/reference/connection-state/): observe the client's WebSocket connectivity.
+- [Server-side rendering](/ssr/overview/): what the client does during a server render.
